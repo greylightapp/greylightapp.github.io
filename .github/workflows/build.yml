@@ -54,17 +54,11 @@ jobs:
           } catch { "::warning::Sleuth Kit for Windows not packed: $_" }
           Get-ChildItem $dest | Select-Object Name, Length
 
-      - name: Pack recovery engines (Mac)
+      - name: Build recovery engines from source (Mac)
         if: runner.os == 'macOS'
-        run: |
-          brew install testdisk sleuthkit dylibbundler
-          dest=app/src-tauri/engines
-          for t in photorec fls icat; do cp "$(brew --prefix)/bin/$t" "$dest/$t"; chmod u+w "$dest/$t"; done
-          # Copy the libraries they need into the app, so nothing else has to be installed.
-          dylibbundler -of -b -x $dest/photorec -x $dest/fls -x $dest/icat -d $dest/libs -p @executable_path/libs/
-          codesign --force -s - $dest/libs/*.dylib $dest/photorec $dest/fls $dest/icat
-          ls -la $dest $dest/libs
-          $dest/photorec /version | head -3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ci/build-engines-mac.sh app/src-tauri/engines
 
       - name: Core tests
         run: cargo test -p grescue-core
