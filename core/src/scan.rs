@@ -162,20 +162,24 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         let mut last_progress = Instant::now();
         loop {
             let finished = child.try_wait().ok().flatten().is_some();
-            for (p, size) in new_files(&ddir, &mut seen) {
-                if finished || is_settled(&p, size) {
-                    crate::trim::trim_if_needed(&p);
-                    let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(size);
-                    if known.get(&size).map(|fps| fps.contains(&fingerprint(&p))).unwrap_or(false) {
-                        let _ = fs::remove_file(&p); // already found by the quick scan, with its name
-                        continue;
-                    }
-                    found += 1;
-                    let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-                    emit(ScanEvent::Found { file: file_info(&p, name, size, Source::DeepScan) });
-                } else {
-                    seen.remove(&p); // still being written; look again next round
+            // PhotoRec writes one file at a time. The newest file may still be
+            // growing, so it waits until a newer one appears or the engine ends.
+            let mut batch = new_files(&ddir, &mut seen);
+            if !finished && !batch.is_empty() {
+                batch.sort_by_key(|(p, _)| fs::metadata(p).and_then(|m| m.modified()).ok());
+                let (newest, _) = batch.pop().unwrap();
+                seen.remove(&newest);
+            }
+            for (p, size) in batch {
+                crate::trim::trim_if_needed(&p);
+                let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(size);
+                if known.get(&size).map(|fps| fps.contains(&fingerprint(&p))).unwrap_or(false) {
+                    let _ = fs::remove_file(&p); // already found by the quick scan, with its name
+                    continue;
                 }
+                found += 1;
+                let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                emit(ScanEvent::Found { file: file_info(&p, name, size, Source::DeepScan) });
             }
             if finished {
                 break;
@@ -280,12 +284,6 @@ fn fingerprint(p: &Path) -> u64 {
         bytes.hash(&mut h);
     }
     h.finish()
-}
-
-/// PhotoRec writes one file at a time; a file whose size stopped changing is complete.
-fn is_settled(p: &Path, size_before: u64) -> bool {
-    std::thread::sleep(Duration::from_millis(150));
-    fs::metadata(p).map(|m| m.len() == size_before && size_before > 0).unwrap_or(false)
 }
 
 fn file_info(p: &Path, name: String, size: u64, source: Source) -> FoundFile {
