@@ -1,7 +1,7 @@
 //! G-Rescue core: everything the app does that is not the interface.
-//!
-//! Week 1 holds drive detection. Scans, previews and recovery follow.
 
 pub mod drives;
+pub mod scan;
+pub mod trim;
 
 pub use drives::{list_drives, Drive, DriveKind, Volume};
