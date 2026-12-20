@@ -1,7 +1,9 @@
 name: Robot recovery tests
 
-# Makes virtual memory cards, loses the files on them (delete or format),
-# runs the recovery engines and checks every recovered file byte for byte.
+# 1. A Linux machine makes virtual memory cards (FAT32, exFAT, NTFS), loses the
+#    files on them (deleted, or the card formatted) and checks recovery.
+# 2. The same cards then go to a Windows and a Mac machine, which run the
+#    recovery engines built for those systems and check every file byte for byte.
 on:
   push:
   pull_request:
@@ -10,7 +12,7 @@ on:
     - cron: "17 3 * * *"
 
 jobs:
-  linux-cards:
+  make-and-check-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +21,64 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q testdisk sleuthkit dosfstools exfatprogs ntfs-3g mtools ffmpeg python3-pil
           sudo modprobe exfat || true
-      - name: Run card tests (FAT32, exFAT, NTFS; deleted and formatted)
-        run: python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --size-mb 512
+      - name: Make cards and check recovery on Linux
+        run: python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --size-mb 256
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: robot-report
+          name: robot-report-linux
+          path: ${{ runner.temp }}/robot/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robot-cards
+          path: ${{ runner.temp }}/robot/cards/
+          retention-days: 3
+
+  check-mac:
+    needs: make-and-check-linux
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: robot-cards
+          path: cards
+      - name: Install recovery engines (Mac builds)
+        run: brew install testdisk sleuthkit
+      - name: Check recovery on Mac
+        run: python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --check cards
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-report-mac
+          path: ${{ runner.temp }}/robot/report.json
+
+  check-windows:
+    needs: make-and-check-linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: robot-cards
+          path: cards
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download PhotoRec for Windows
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://www.cgsecurity.org/testdisk-7.2.win64.zip -OutFile testdisk.zip
+          Expand-Archive testdisk.zip -DestinationPath engines
+          $p = (Get-ChildItem engines -Recurse -Filter photorec_win.exe | Select-Object -First 1).FullName
+          "PHOTOREC=$p" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Check recovery on Windows
+        shell: pwsh
+        run: |
+          pip install pillow
+          python tests/robot/card_test.py "$env:RUNNER_TEMP/robot" --check cards --photorec "$env:PHOTOREC"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-report-windows
           path: ${{ runner.temp }}/robot/report.json

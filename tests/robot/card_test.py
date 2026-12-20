@@ -92,11 +92,20 @@ def card_mounted(img, size_mb, files, lose, fs):
 
 # ---------- recovering ----------
 
+FLS, ICAT, PHOTOREC = "fls", "icat", "photorec"
+
+
+def have(tool):
+    return shutil.which(tool) is not None or os.path.isfile(tool)
+
+
 def quick_scan(img, out):
     """The Sleuth Kit: list deleted entries and copy their content out."""
     os.makedirs(out, exist_ok=True)
+    if not (have(FLS) and have(ICAT)):
+        return None
     try:
-        listing = run(["fls", "-r", "-d", "-p", img]).stdout
+        listing = run([FLS, "-r", "-d", "-p", img]).stdout
     except subprocess.CalledProcessError:
         return []
     found = []
@@ -109,7 +118,7 @@ def quick_scan(img, out):
         name = name.strip()
         dest = os.path.join(out, f"{inode}_{os.path.basename(name)}")
         with open(dest, "wb") as fh:
-            r = subprocess.run(["icat", img, inode], stdout=fh, stderr=subprocess.DEVNULL)
+            r = subprocess.run([ICAT, img, inode], stdout=fh, stderr=subprocess.DEVNULL)
         if r.returncode == 0 and os.path.getsize(dest) > 0:
             found.append(dest)
         else:
@@ -123,7 +132,7 @@ def deep_scan(img, out):
     ses = os.path.join(os.path.dirname(img), "photorec.ses")
     if os.path.exists(ses):
         os.remove(ses)  # a leftover session would make PhotoRec resume instead of scanning
-    run(["photorec", "/log", "/d", os.path.join(out, "recup"), "/cmd", img,
+    run([PHOTOREC, "/log", "/d", os.path.join(out, "recup"), "/cmd", img,
          "partition_none,fileopt,everything,enable,search"], cwd=os.path.dirname(img))
     found = []
     for root, _, names in os.walk(out):
@@ -149,62 +158,92 @@ def check(manifest, recovered):
     return sorted(got), sorted(set(manifest) - set(got))
 
 
+def make_cards(work, samples_dir, size_mb):
+    """Make every scenario's card image. Returns (manifest, {scenario: image or skip reason})."""
+    with open(os.path.join(samples_dir, "manifest.json")) as f:
+        manifest = json.load(f)
+    files = [os.path.join(samples_dir, n) for n in manifest]
+    mount_ok = can_mount()
+    cards = {}
+    os.makedirs(os.path.join(work, "cards"), exist_ok=True)
+    for fs in ("fat32", "exfat", "ntfs"):
+        for lose in ("delete", "format"):
+            name = f"{fs}-{lose}"
+            img = os.path.join(work, "cards", f"{name}.img")
+            if fs != "fat32" and not mount_ok:
+                cards[name] = "skipped (this machine can't mount disk images)"
+                continue
+            if fs == "fat32":
+                card_fat32(img, size_mb, files, lose)
+            else:
+                card_mounted(img, size_mb, files, lose, fs)
+            cards[name] = img
+    with open(os.path.join(work, "cards", "manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+    return manifest, cards
+
+
+def check_cards(work, manifest, cards):
+    report = {"files": len(manifest), "platform": sys.platform, "scenarios": []}
+    failed = False
+    for name, img in sorted(cards.items()):
+        entry = {"name": name}
+        if not os.path.isfile(img):
+            entry["result"] = img
+            report["scenarios"].append(entry)
+            print(f"{name:16} {img}")
+            continue
+        d = os.path.join(work, "scan", name)
+        os.makedirs(d, exist_ok=True)
+        q = quick_scan(img, os.path.join(d, "quick"))
+        deep = deep_scan(img, os.path.join(d, "deep"))
+        q_ok = check(manifest, q)[0] if q is not None else []
+        d_ok, _ = check(manifest, deep)
+        both = sorted(set(q_ok) | set(d_ok))
+        missing = sorted(set(manifest) - set(both))
+        entry.update({"quick_scan": len(q_ok) if q is not None else "not run", "deep_scan": len(d_ok),
+                      "recovered": len(both), "missing": missing, "result": "pass" if not missing else "FAIL"})
+        failed |= bool(missing)
+        report["scenarios"].append(entry)
+        qs = f"{len(q_ok):2}" if q is not None else " -"
+        print(f"{name:16} quick {qs}/{len(manifest)}  deep {len(d_ok):2}/{len(manifest)}  -> {entry['result']}")
+    with open(os.path.join(work, "report.json"), "w") as f:
+        json.dump(report, f, indent=2)
+    return failed
+
+
 def main():
+    global FLS, ICAT, PHOTOREC
     ap = argparse.ArgumentParser()
     ap.add_argument("work_dir")
     ap.add_argument("--samples")
     ap.add_argument("--size-mb", type=int, default=256)
+    ap.add_argument("--make-only", action="store_true", help="make the card images and stop")
+    ap.add_argument("--check", metavar="CARDS_DIR", help="scan card images made earlier (on any system)")
+    ap.add_argument("--photorec", default="photorec")
+    ap.add_argument("--fls", default="fls")
+    ap.add_argument("--icat", default="icat")
     a = ap.parse_args()
+    FLS, ICAT, PHOTOREC = a.fls, a.icat, a.photorec
 
     work = os.path.abspath(a.work_dir)
+    if a.check:
+        with open(os.path.join(a.check, "manifest.json")) as f:
+            manifest = json.load(f)
+        cards = {os.path.splitext(n)[0]: os.path.join(a.check, n) for n in os.listdir(a.check) if n.endswith(".img")}
+        os.makedirs(work, exist_ok=True)
+        sys.exit(1 if check_cards(work, manifest, cards) else 0)
+
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     samples = a.samples or os.path.join(work, "samples")
     if not a.samples:
         run([sys.executable, os.path.join(HERE, "make_samples.py"), samples])
-    with open(os.path.join(samples, "manifest.json")) as f:
-        manifest = json.load(f)
-    files = [os.path.join(samples, n) for n in manifest]
-
-    scenarios = [("fat32", "delete"), ("fat32", "format")]
-    mount_ok = can_mount()
-    for fs in ("exfat", "ntfs"):
-        for lose in ("delete", "format"):
-            scenarios.append((fs, lose))
-
-    report = {"files": len(manifest), "scenarios": []}
-    failed = False
-    for fs, lose in scenarios:
-        name = f"{fs}-{lose}"
-        d = os.path.join(work, name)
-        os.makedirs(d)
-        img = os.path.join(d, "card.img")
-        entry = {"name": name}
-        if fs != "fat32" and not mount_ok:
-            entry["result"] = "skipped (this machine can't mount disk images)"
-            report["scenarios"].append(entry)
-            print(f"{name:16} skipped")
-            continue
-        if fs == "fat32":
-            card_fat32(img, a.size_mb, files, lose)
-        else:
-            card_mounted(img, a.size_mb, files, lose, fs)
-        q = quick_scan(img, os.path.join(d, "quick"))
-        deep = deep_scan(img, os.path.join(d, "deep"))
-        q_ok, _ = check(manifest, q)
-        d_ok, _ = check(manifest, deep)
-        both = sorted(set(q_ok) | set(d_ok))
-        missing = sorted(set(manifest) - set(both))
-        entry.update({"quick_scan": len(q_ok), "deep_scan": len(d_ok), "recovered": len(both),
-                      "missing": missing, "result": "pass" if not missing else "FAIL"})
-        failed |= bool(missing)
-        report["scenarios"].append(entry)
-        print(f"{name:16} quick {len(q_ok):2}/{len(manifest)}  deep {len(d_ok):2}/{len(manifest)}  -> {entry['result']}")
-        os.remove(img)
-
-    with open(os.path.join(work, "report.json"), "w") as f:
-        json.dump(report, f, indent=2)
-    sys.exit(1 if failed else 0)
+    manifest, cards = make_cards(work, samples, a.size_mb)
+    if a.make_only:
+        print("cards made:", ", ".join(k for k, v in cards.items() if os.path.isfile(v)))
+        return
+    sys.exit(1 if check_cards(work, manifest, cards) else 0)
 
 
 if __name__ == "__main__":
