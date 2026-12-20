@@ -26,7 +26,7 @@ def find(engines, names):
 
 
 def main():
-    app, engines = sys.argv[1], sys.argv[2]
+    app, engines = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     tmp = tempfile.mkdtemp(prefix="grescue-app-test-")
     with zipfile.ZipFile(os.path.join(HERE, "..", "fixtures", "card-deleted.zip")) as z:
         z.extractall(tmp)

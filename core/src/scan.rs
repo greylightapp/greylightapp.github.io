@@ -234,7 +234,10 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, Sc
         source.to_string()
     };
     let source = source_abs.as_str();
-    hidden(Command::new(photorec))
+    // The engine also runs from inside the working folder, so its own path must be absolute too.
+    let photorec = fs::canonicalize(photorec).unwrap_or_else(|_| photorec.to_path_buf());
+    let photorec_s = photorec.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    hidden(Command::new(photorec_s))
         .current_dir(out)
         .args(["/log", "/d"])
         .arg(&recup)
