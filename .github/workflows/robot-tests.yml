@@ -1,0 +1,28 @@
+name: Robot recovery tests
+
+# Makes virtual memory cards, loses the files on them (delete or format),
+# runs the recovery engines and checks every recovered file byte for byte.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+jobs:
+  linux-cards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install recovery engines and card tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q testdisk sleuthkit dosfstools exfatprogs ntfs-3g mtools ffmpeg python3-pil
+          sudo modprobe exfat || true
+      - name: Run card tests (FAT32, exFAT, NTFS; deleted and formatted)
+        run: python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --size-mb 512
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-report
+          path: ${{ runner.temp }}/robot/report.json

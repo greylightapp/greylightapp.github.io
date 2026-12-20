@@ -1,0 +1,48 @@
+name: Build G-Rescue
+
+# Builds the Windows and Mac installers on GitHub's free machines
+# every time code changes, and keeps them for download for 14 days.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: windows-11-arm
+            name: windows-arm64
+          - os: macos-latest
+            name: mac-apple-silicon
+            args: --target aarch64-apple-darwin
+          - os: macos-15-intel
+            name: mac-intel
+            args: --target x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Core tests
+        run: cargo test -p grescue-core
+      - name: Install interface packages
+        working-directory: app
+        run: npm ci
+      - name: Build installer
+        working-directory: app
+        run: npx tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g-rescue-${{ matrix.name }}
+          path: |
+            target/**/release/bundle/nsis/*.exe
+            target/**/release/bundle/dmg/*.dmg
+          retention-days: 14

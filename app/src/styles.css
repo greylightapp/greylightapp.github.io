@@ -1,0 +1,110 @@
+:root {
+  --ink: #0b0b0d;
+  --panel: #141417;
+  --panel-2: #1b1b1f;
+  --line: #2a2a2f;
+  --muted: #a9a9af;
+  --soft: #8a8a90;
+  --text: #f4f4f6;
+  --accent: #ffffff;
+  --accent-ink: #0b0b0d;
+  --warn: #f0b46a;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --ink: #f4f4f6;
+    --panel: #ffffff;
+    --panel-2: #ececef;
+    --line: #d6d6da;
+    --muted: #4f4f55;
+    --soft: #5e5e64;
+    --text: #141416;
+    --accent: #141416;
+    --accent-ink: #ffffff;
+    --warn: #9a5a00;
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--ink);
+  color: var(--text);
+  font: 400 15px/1.55 Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#app { min-height: 100%; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 32px; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.wordmark { font: 600 22px/1 Sora, Inter, sans-serif; letter-spacing: -0.02em; }
+.wordmark .g { color: var(--soft); }
+
+.ghost {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  padding: 0 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted);
+}
+.ghost:hover { color: var(--text); border-color: var(--soft); }
+
+main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 40px 32px 32px; }
+.intro h1 { margin: 0 0 8px; font: 600 34px/1.15 Sora, Inter, sans-serif; letter-spacing: -0.025em; }
+.lead { margin: 0; color: var(--muted); font-size: 16px; }
+.calm {
+  margin: 20px 0 28px; padding: 14px 16px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted);
+}
+.calm strong { color: var(--text); font-weight: 500; }
+
+.drives { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); }
+.drive {
+  width: 100%; display: flex; align-items: center; gap: 16px; text-align: left;
+  padding: 18px 20px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel);
+  transition: border-color 0.15s, background 0.15s;
+}
+.drive:hover { border-color: var(--soft); }
+.drive.selected { border-color: var(--text); background: var(--panel-2); box-shadow: 0 0 0 1px var(--text) inset; }
+.drive-icon {
+  width: 52px; height: 52px; flex: none; display: grid; place-items: center;
+  border-radius: 14px; background: var(--panel-2); color: var(--text);
+}
+.drive.selected .drive-icon { background: var(--ink); }
+.drive-text { display: flex; flex-direction: column; min-width: 0; }
+.drive-kind { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
+.drive-name { font: 600 17px/1.3 Sora, Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-meta { color: var(--muted); font-size: 14px; }
+
+.note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 4px 0; font-size: 13px; color: var(--warn); }
+.note svg { flex: none; margin-top: 2px; }
+
+.empty { padding: 56px 24px; text-align: center; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); }
+.empty-title { margin: 0 0 4px; font: 600 18px Sora, Inter, sans-serif; color: var(--text); }
+.empty p { margin: 0; }
+
+.bar {
+  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px 32px; border-top: 1px solid var(--line); background: var(--ink);
+}
+.bar-text { margin: 0; color: var(--muted); }
+.bar-text strong { color: var(--text); font-weight: 500; }
+.primary {
+  min-height: 48px; padding: 0 28px; border-radius: 14px; border: none;
+  background: var(--accent); color: var(--accent-ink); font: 600 16px Sora, Inter, sans-serif;
+}
+.primary:disabled { opacity: 0.35; cursor: not-allowed; }
+
+@media (max-width: 640px) {
+  .drives { grid-template-columns: 1fr; }
+  main { padding: 28px 20px; }
+  .top, .bar { padding-left: 20px; padding-right: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drive { transition: none; }
+}
