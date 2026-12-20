@@ -232,7 +232,7 @@ def main():
     if a.check:
         with open(os.path.join(a.check, "manifest.json")) as f:
             manifest = json.load(f)
-        cards = {os.path.splitext(n)[0]: os.path.join(a.check, n) for n in os.listdir(a.check) if n.endswith(".img")}
+        cards = {os.path.splitext(n)[0]: os.path.abspath(os.path.join(a.check, n)) for n in os.listdir(a.check) if n.endswith(".img")}
         os.makedirs(work, exist_ok=True)
         sys.exit(1 if check_cards(work, manifest, cards) else 0)
 

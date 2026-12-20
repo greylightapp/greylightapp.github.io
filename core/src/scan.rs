@@ -216,6 +216,13 @@ fn extract(icat: &Path, source: &str, inode: &str, dest: &Path) -> std::io::Resu
 
 fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, ScanError> {
     let recup = out.join("recup");
+    // PhotoRec runs inside the working folder, so a relative image path must be made absolute.
+    let source_abs = if Path::new(source).is_file() {
+        fs::canonicalize(source).map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| source.to_string())
+    } else {
+        source.to_string()
+    };
+    let source = source_abs.as_str();
     hidden(Command::new(photorec))
         .current_dir(out)
         .args(["/log", "/d"])
