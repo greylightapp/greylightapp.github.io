@@ -1,7 +1,8 @@
 name: Build G-Rescue
 
-# Builds the Windows and Mac installers on GitHub's free machines
-# every time code changes, and keeps them for download for 14 days.
+# Builds the Windows and Mac installers on GitHub's free machines every time
+# code changes, with the recovery engines packed inside, and keeps them for
+# download for 14 days.
 on:
   push:
   pull_request:
@@ -31,6 +32,40 @@ jobs:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+
+      - name: Pack recovery engines (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = "app/src-tauri/engines"
+          Invoke-WebRequest https://www.cgsecurity.org/testdisk-7.2.win64.zip -OutFile testdisk.zip
+          Expand-Archive testdisk.zip -DestinationPath tmp-testdisk
+          $td = (Get-ChildItem tmp-testdisk -Recurse -Filter photorec_win.exe | Select-Object -First 1).Directory
+          Copy-Item "$($td.FullName)\*.exe","$($td.FullName)\*.dll" $dest
+          # The Sleuth Kit for Windows (quick scan); the app still works with the deep scan if this is missing.
+          try {
+            $rel = Invoke-RestMethod https://api.github.com/repos/sleuthkit/sleuthkit/releases/latest -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+            $asset = $rel.assets | Where-Object { $_.name -match 'win.*\.zip$' } | Select-Object -First 1
+            Invoke-WebRequest $asset.browser_download_url -OutFile tsk.zip
+            Expand-Archive tsk.zip -DestinationPath tmp-tsk
+            $bin = (Get-ChildItem tmp-tsk -Recurse -Filter fls.exe | Select-Object -First 1).Directory
+            Copy-Item "$($bin.FullName)\fls.exe","$($bin.FullName)\icat.exe","$($bin.FullName)\*.dll" $dest
+            "Sleuth Kit packed: $($asset.name)"
+          } catch { "::warning::Sleuth Kit for Windows not packed: $_" }
+          Get-ChildItem $dest | Select-Object Name, Length
+
+      - name: Pack recovery engines (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          brew install testdisk sleuthkit dylibbundler
+          dest=app/src-tauri/engines
+          for t in photorec fls icat; do cp "$(brew --prefix)/bin/$t" "$dest/$t"; chmod u+w "$dest/$t"; done
+          # Copy the libraries they need into the app, so nothing else has to be installed.
+          dylibbundler -of -b -x $dest/photorec -x $dest/fls -x $dest/icat -d $dest/libs -p @executable_path/libs/
+          codesign --force -s - $dest/libs/*.dylib $dest/photorec $dest/fls $dest/icat
+          ls -la $dest $dest/libs
+          $dest/photorec /version | head -3
+
       - name: Core tests
         run: cargo test -p grescue-core
       - name: Install interface packages

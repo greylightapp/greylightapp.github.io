@@ -108,3 +108,31 @@ main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 40px 32p
 @media (prefers-reduced-motion: reduce) {
   .drive { transition: none; }
 }
+
+/* ---- scanning screen ---- */
+.scan h1 { margin: 6px 0 8px; font: 600 34px/1.15 Sora, Inter, sans-serif; letter-spacing: -0.025em; }
+.crumb { margin: 0; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
+.step { color: var(--text); font-weight: 500; margin-right: 6px; }
+.bar-track { position: relative; height: 6px; margin: 28px 0 8px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.bar-glow {
+  position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 99px;
+  background: linear-gradient(90deg, transparent, var(--soft), var(--text));
+  animation: sweep 1.8s ease-in-out infinite;
+}
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .bar-glow { animation: none; width: 100%; opacity: 0.5; } }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0 16px; }
+.big { display: flex; flex-direction: column; padding: 18px 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.big .n { font: 600 30px/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em; }
+.big .l, .groups .l { color: var(--muted); font-size: 14px; }
+.groups { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.groups li { display: flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); }
+.groups .n { font-weight: 500; }
+.sub { margin: 24px 0 8px; font: 500 13px Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
+.latest { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.latest li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.latest li:first-child { border-top: none; }
+.fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.fsize { color: var(--muted); font-size: 14px; flex: none; }
+.actions { display: flex; gap: 12px; }
+@media (max-width: 640px) { .stats { grid-template-columns: 1fr; } }

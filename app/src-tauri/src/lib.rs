@@ -1,6 +1,13 @@
 //! The desktop app shell: opens the window and passes requests to the core.
 
+use grescue_core::runner::{request_stop, write_job, EventTail, ScanJob};
+use grescue_core::scan::ScanEvent;
 use grescue_core::{list_drives as core_list_drives, Drive};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager};
 
 /// Lists every card and drive. Runs off the window's thread so the
 /// interface never freezes while the system answers.
@@ -12,10 +19,156 @@ async fn list_drives() -> Result<Vec<Drive>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Finds an engine program: first the copy shipped inside the app, then
+/// one installed on the computer (used while developing).
+fn engine(app: &AppHandle, names: &[&str]) -> Option<PathBuf> {
+    if let Ok(res) = app.path().resource_dir() {
+        for n in names {
+            for dir in [res.join("engines"), res.join("engines").join("bin")] {
+                let p = dir.join(n);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        for n in names {
+            let p = dir.join(n);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// A fresh working folder for found files, in the user's Pictures folder.
+fn new_work_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app.path().picture_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    Ok(base.join("G-Rescue").join(".scans").join(format!("scan-{stamp}")))
+}
+
+/// Starts the runner with administrator rights. The system shows its own
+/// permission prompt; nothing here sees or stores a password.
+fn start_runner(job_path: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "macos")]
+    {
+        fn applescript_str(s: &str) -> String {
+            format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+        }
+        let script = format!(
+            "do shell script (quoted form of {exe}) & \" --engine-runner \" & (quoted form of {job}) & \" >/dev/null 2>&1 &\" with administrator privileges with prompt \"G-Rescue needs your permission to read the card. It only reads it and never changes it.\"",
+            exe = applescript_str(&exe.to_string_lossy()),
+            job = applescript_str(&job_path.to_string_lossy()),
+        );
+        let out = Command::new("osascript").args(["-e", &script]).output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err("Permission wasn't given, so G-Rescue can't read the card. Press Find my files to try again.".into());
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // The whole app already runs with administrator rights on Windows
+        // (Windows asks once when it opens), so the runner inherits them.
+        use std::os::windows::process::CommandExt;
+        Command::new(&exe)
+            .arg("--engine-runner")
+            .arg(job_path)
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let is_root = unsafe { libc::geteuid() } == 0;
+        let mut cmd = if is_root { Command::new(&exe) } else { let mut c = Command::new("pkexec"); c.arg(&exe); c };
+        cmd.arg("--engine-runner").arg(job_path).spawn().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    #[allow(unreachable_code)]
+    Err("This system isn't supported yet.".into())
+}
+
+/// Starts a scan of one drive and streams its events to the window.
+/// Returns the working folder, which identifies the scan.
+#[tauri::command]
+async fn start_scan(app: AppHandle, device_path: String, mounts: Vec<String>, on_event: Channel<ScanEvent>) -> Result<String, String> {
+    let photorec = engine(&app, &["photorec_win.exe", "photorec"]).ok_or("The deep scan engine is missing from this copy of G-Rescue. Please reinstall it.")?;
+    let fls = engine(&app, &["fls.exe", "fls"]);
+    let icat = engine(&app, &["icat.exe", "icat"]);
+    let work_dir = new_work_dir(&app)?;
+
+    #[cfg(unix)]
+    let (owner_uid, owner_gid) = unsafe { (Some(libc::getuid()), Some(libc::getgid())) };
+    #[cfg(not(unix))]
+    let (owner_uid, owner_gid) = (None, None);
+
+    let job = ScanJob { source: device_path, source_mounts: mounts, work_dir: work_dir.clone(), photorec, fls, icat, owner_uid, owner_gid };
+    let job_path = write_job(&job).map_err(|e| format!("Couldn't prepare the scan folder: {e}"))?;
+
+    tauri::async_runtime::spawn_blocking(move || start_runner(&job_path)).await.map_err(|e| e.to_string())??;
+
+    let dir = work_dir.clone();
+    std::thread::spawn(move || {
+        let mut tail = EventTail::new(&dir);
+        let mut quiet = 0u32;
+        loop {
+            let events = tail.poll();
+            if events.is_empty() {
+                quiet += 1;
+                // No sign of the runner for 30 s at the start: it never began.
+                if quiet == 100 && !dir.join(grescue_core::runner::EVENTS_FILE).exists() {
+                    let _ = on_event.send(ScanEvent::Error { message: "The scan didn't start. Please try again.".into() });
+                    let _ = on_event.send(ScanEvent::Done { files_found: 0, elapsed_secs: 0, stopped: false });
+                    break;
+                }
+            } else {
+                quiet = 0;
+            }
+            let mut done = false;
+            for e in events {
+                done |= matches!(e, ScanEvent::Done { .. });
+                if on_event.send(e).is_err() {
+                    done = true; // window closed
+                }
+            }
+            if done {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    });
+
+    Ok(work_dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn stop_scan(scan_id: String) -> Result<(), String> {
+    request_stop(Path::new(&scan_id)).map_err(|e| e.to_string())
+}
+
+/// `G-Rescue --engine-runner <job.json>` runs a scan and exits; it never opens a window.
+pub fn runner_mode() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let i = args.iter().position(|a| a == "--engine-runner")?;
+    let job = args.get(i + 1)?;
+    Some(grescue_core::runner::run_job_file(Path::new(job)))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![list_drives])
+        .invoke_handler(tauri::generate_handler![list_drives, start_scan, stop_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }

@@ -7,6 +7,7 @@ import "./styles.css";
 import { mark } from "./logo";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives } from "./drives";
+import { startScan, stopScan, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
@@ -14,6 +15,36 @@ const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
 let drives: Drive[] = [];
 let selected: string | null = null;
 let error: string | null = null;
+
+interface ScanState {
+  drive: Drive;
+  id: string | null;
+  stage: Stage;
+  counts: Record<Group, number>;
+  total: number;
+  bytes: number;
+  latest: FoundFile[];
+  elapsed: number;
+  done: boolean;
+  stopped: boolean;
+  stopping: boolean;
+  error: string | null;
+}
+let scan: ScanState | null = null;
+
+const GROUP_LABEL: [Group, string][] = [
+  ["photo", "Photos"], ["raw", "RAW photos"], ["video", "Videos"], ["audio", "Audio"],
+  ["design", "Design files"], ["document", "Documents"], ["other", "Other files"],
+];
+const STAGE_TEXT: Record<Stage, [string, string]> = {
+  quick_scan: ["Step 1 of 2", "Looking for deleted files and their names"],
+  deep_scan: ["Step 2 of 2", "Searching deeper, through every part of the card"],
+};
+
+function clock(secs: number): string {
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -46,6 +77,7 @@ function card(d: Drive): string {
 }
 
 function render(): void {
+  if (scan) return renderScan(scan);
   const theme = prefersLight.matches ? "light" : "dark";
   const removable = drives.filter((d) => !d.is_system);
   const system = drives.filter((d) => d.is_system);
@@ -81,10 +113,96 @@ function render(): void {
     }),
   );
   app.querySelector("#refresh")!.addEventListener("click", refresh);
-  app.querySelector("#scan")!.addEventListener("click", () => {
-    // Week 2: starts the quick scan, then the deep scan.
-    alert("Scanning arrives in week 2 of the build.");
+  app.querySelector("#scan")!.addEventListener("click", () => chosen && begin(chosen));
+}
+
+function header(theme: "dark" | "light"): string {
+  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div></header>`;
+}
+
+function renderScan(st: ScanState): void {
+  const theme = prefersLight.matches ? "light" : "dark";
+  const [step, what] = STAGE_TEXT[st.stage];
+  const title = st.error && st.done
+    ? "The scan couldn't finish"
+    : st.done
+      ? (st.total ? `Found ${st.total.toLocaleString()} file${st.total === 1 ? "" : "s"}` : "No lost files found")
+      : "Searching your card";
+  const sub = st.done
+    ? (st.stopped ? "You stopped the scan. Files found so far are kept." : st.error ? esc(st.error) : `Finished in ${clock(st.elapsed)}. Nothing on ${esc(st.drive.name)} was changed.`)
+    : `<span class="step">${step}</span> ${what}`;
+  const counts = GROUP_LABEL.filter(([g]) => st.counts[g] > 0)
+    .map(([g, label]) => `<li><span class="n">${st.counts[g].toLocaleString()}</span><span class="l">${label}</span></li>`).join("");
+  const latest = st.latest.map((f) => `<li><span class="fname">${esc(f.name)}</span><span class="fsize">${formatSize(f.size_bytes)}</span></li>`).join("");
+
+  app.innerHTML = `${header(theme)}
+  <main class="scan">
+    <p class="crumb">${esc(KIND_LABEL[st.drive.kind])} · ${esc(st.drive.name)}</p>
+    <h1 aria-live="polite">${title}</h1>
+    <p class="lead">${sub}</p>
+    ${st.done ? "" : `<div class="bar-track" role="progressbar" aria-label="Scanning" aria-valuetext="${st.total} files found"><div class="bar-glow" style="animation-delay:-${((Date.now() % 1800) / 1000).toFixed(2)}s"></div></div>`}
+    <div class="stats">
+      <div class="big"><span class="n">${st.total.toLocaleString()}</span><span class="l">files found</span></div>
+      <div class="big"><span class="n">${formatSize(st.bytes)}</span><span class="l">in total</span></div>
+      <div class="big"><span class="n">${clock(st.elapsed)}</span><span class="l">time</span></div>
+    </div>
+    ${counts ? `<ul class="groups" aria-label="Found by type">${counts}</ul>` : ""}
+    ${latest ? `<h2 class="sub">${st.done ? "Last files found" : "Just found"}</h2><ul class="latest">${latest}</ul>` : ""}
+  </main>
+  <footer class="bar">
+    <p class="bar-text">${st.done ? "Your files are waiting in a safe folder on this computer." : "You can keep working. Don't remove the card."}</p>
+    ${st.done
+      ? `<div class="actions"><button class="ghost" id="back">Scan another drive</button><button class="primary" id="review" ${st.total ? "" : "disabled"}>Review and recover</button></div>`
+      : `<button class="ghost" id="stop" ${st.stopping ? "disabled" : ""}>${st.stopping ? "Stopping…" : "Stop scan"}</button>`}
+  </footer>`;
+
+  app.querySelector("#stop")?.addEventListener("click", async () => {
+    if (!st.id) return;
+    st.stopping = true;
+    renderScan(st);
+    await stopScan(st.id);
   });
+  app.querySelector("#back")?.addEventListener("click", () => { scan = null; render(); });
+  app.querySelector("#review")?.addEventListener("click", () => {
+    // Week 3: the review screen with previews, filters and Recover.
+    alert("The review screen arrives in week 3 of the build.");
+  });
+}
+
+let ticker: number | undefined;
+async function begin(drive: Drive): Promise<void> {
+  const counts = Object.fromEntries(GROUP_LABEL.map(([g]) => [g, 0])) as Record<Group, number>;
+  const st: ScanState = { drive, id: null, stage: "quick_scan", counts, total: 0, bytes: 0, latest: [], elapsed: 0, done: false, stopped: false, stopping: false, error: null };
+  scan = st;
+  renderScan(st);
+  const started = Date.now();
+  let pending = false;
+  const redraw = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; if (scan === st) renderScan(st); }); } };
+  window.clearInterval(ticker);
+  ticker = window.setInterval(() => { if (!st.done) { st.elapsed = Math.floor((Date.now() - started) / 1000); redraw(); } }, 1000);
+  const onEvent = (e: ScanEvent) => {
+    switch (e.type) {
+      case "stage": st.stage = e.stage; break;
+      case "found":
+        st.total++; st.bytes += e.file.size_bytes; st.counts[e.file.group]++;
+        st.latest = [e.file, ...st.latest].slice(0, 6);
+        break;
+      case "error": st.error = e.message; break;
+      case "done":
+        st.done = true; st.stopped = e.stopped; window.clearInterval(ticker);
+        st.elapsed = Math.max(st.elapsed, e.elapsed_secs);
+        break;
+    }
+    redraw();
+  };
+  try {
+    st.id = await startScan(drive, onEvent);
+  } catch (err) {
+    st.error = String(err);
+    st.done = true;
+    window.clearInterval(ticker);
+    renderScan(st);
+  }
 }
 
 async function refresh(): Promise<void> {
@@ -106,4 +224,4 @@ prefersLight.addEventListener("change", render);
 render();
 refresh();
 // New cards appear by themselves: check again every few seconds.
-setInterval(refresh, 3000);
+setInterval(() => { if (!scan) refresh(); }, 3000);

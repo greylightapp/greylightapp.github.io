@@ -123,6 +123,9 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
     fs::create_dir_all(work).map_err(ScanError::WorkFolder)?;
     let started = Instant::now();
     let mut found = 0usize;
+    // Files the quick scan already returned, by size then content fingerprint,
+    // so the deep scan doesn't show the same photo twice.
+    let mut known: std::collections::HashMap<u64, Vec<u64>> = std::collections::HashMap::new();
 
     // ---- 1. quick scan ----
     if let (Some(fls), Some(icat)) = (&req.engines.fls, &req.engines.icat) {
@@ -142,6 +145,7 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
                     continue;
                 }
                 found += 1;
+                known.entry(size).or_default().push(fingerprint(&dest));
                 emit(ScanEvent::Found { file: file_info(&dest, restore_name(&entry.name), size, Source::QuickScan) });
             }
         }
@@ -162,6 +166,10 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
                 if finished || is_settled(&p, size) {
                     crate::trim::trim_if_needed(&p);
                     let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(size);
+                    if known.get(&size).map(|fps| fps.contains(&fingerprint(&p))).unwrap_or(false) {
+                        let _ = fs::remove_file(&p); // already found by the quick scan, with its name
+                        continue;
+                    }
                     found += 1;
                     let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                     emit(ScanEvent::Found { file: file_info(&p, name, size, Source::DeepScan) });
@@ -259,6 +267,16 @@ fn new_files(dir: &Path, seen: &mut HashSet<PathBuf>) -> Vec<(PathBuf, u64)> {
         }
     }
     out
+}
+
+/// A content fingerprint for spotting the same file found twice.
+fn fingerprint(p: &Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Ok(bytes) = fs::read(p) {
+        bytes.hash(&mut h);
+    }
+    h.finish()
 }
 
 /// PhotoRec writes one file at a time; a file whose size stopped changing is complete.

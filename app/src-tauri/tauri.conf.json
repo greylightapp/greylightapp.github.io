@@ -28,6 +28,7 @@
     "active": true,
     "targets": ["nsis", "dmg", "app"],
     "publisher": "Greylight",
+    "resources": { "engines/": "engines/" },
     "category": "Utility",
     "shortDescription": "Free data recovery for creatives",
     "longDescription": "G-Rescue finds lost photos, videos and design files on memory cards, USB drives and hard drives. Free, by Greylight.",
