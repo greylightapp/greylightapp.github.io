@@ -5,3 +5,4 @@ app/src-tauri/gen/
 *.img
 *.png.tmp
 home-*.png
+__pycache__/
