@@ -19,9 +19,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-const API_KEY: &str = "AIzaSyCy8p6h8S9Xw87aBzbBvfGY80jwL2ucAzk";
-const PROJECT: &str = "greylight-app";
-const SIGN_IN_PAGE: &str = "https://greylightapp.github.io/g-rescue/signin.html";
+const API_KEY: &str = "AIzaSyDrtrNRroEO47KzjzQY0ne5RzJ9cLonlX0";
+const PROJECT: &str = "g-rescue";
+const SIGN_IN_PAGE: &str = "https://g-rescue.web.app/signin";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
