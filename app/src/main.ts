@@ -8,6 +8,7 @@ import { mark } from "./logo";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives } from "./drives";
 import { startScan, stopScan, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
+import { showReview } from "./review";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
@@ -24,6 +25,7 @@ interface ScanState {
   total: number;
   bytes: number;
   latest: FoundFile[];
+  files: FoundFile[];
   elapsed: number;
   done: boolean;
   stopped: boolean;
@@ -31,6 +33,7 @@ interface ScanState {
   error: string | null;
 }
 let scan: ScanState | null = null;
+let reviewing = false;
 
 const GROUP_LABEL: [Group, string][] = [
   ["photo", "Photos"], ["raw", "RAW photos"], ["video", "Videos"], ["audio", "Audio"],
@@ -121,6 +124,7 @@ function header(theme: "dark" | "light"): string {
 }
 
 function renderScan(st: ScanState): void {
+  if (reviewing) return;
   const theme = prefersLight.matches ? "light" : "dark";
   const [step, what] = STAGE_TEXT[st.stage];
   const title = st.error && st.done
@@ -164,15 +168,19 @@ function renderScan(st: ScanState): void {
   });
   app.querySelector("#back")?.addEventListener("click", () => { scan = null; render(); });
   app.querySelector("#review")?.addEventListener("click", () => {
-    // Week 3: the review screen with previews, filters and Recover.
-    alert("The review screen arrives in week 3 of the build.");
+    const theme = prefersLight.matches ? "light" : "dark";
+    reviewing = true;
+    showReview({
+      app, header: () => header(theme), drive: st.drive, scanId: st.id || "", files: st.files,
+      onFinished: () => { reviewing = false; scan = null; selected = null; drives = []; render(); refresh(); },
+    });
   });
 }
 
 let ticker: number | undefined;
 async function begin(drive: Drive): Promise<void> {
   const counts = Object.fromEntries(GROUP_LABEL.map(([g]) => [g, 0])) as Record<Group, number>;
-  const st: ScanState = { drive, id: null, stage: "quick_scan", counts, total: 0, bytes: 0, latest: [], elapsed: 0, done: false, stopped: false, stopping: false, error: null };
+  const st: ScanState = { drive, id: null, stage: "quick_scan", counts, total: 0, bytes: 0, latest: [], files: [], elapsed: 0, done: false, stopped: false, stopping: false, error: null };
   scan = st;
   renderScan(st);
   const started = Date.now();
@@ -186,6 +194,7 @@ async function begin(drive: Drive): Promise<void> {
       case "found":
         st.total++; st.bytes += e.file.size_bytes; st.counts[e.file.group]++;
         st.latest = [e.file, ...st.latest].slice(0, 6);
+        st.files.push(e.file);
         break;
       case "error": st.error = e.message; break;
       case "done":

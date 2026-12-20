@@ -1,7 +1,9 @@
 //! The desktop app shell: opens the window and passes requests to the core.
 
+use grescue_core::recover::{discard_scan as core_discard, recover, RecoverReport};
 use grescue_core::runner::{request_stop, write_job, EventTail, ScanJob};
-use grescue_core::scan::ScanEvent;
+use grescue_core::scan::{FoundFile, ScanEvent};
+use grescue_core::usage::{Usage, FREE_LIMIT_BYTES};
 use grescue_core::{list_drives as core_list_drives, Drive};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -157,6 +159,62 @@ fn stop_scan(scan_id: String) -> Result<(), String> {
     request_stop(Path::new(&scan_id)).map_err(|e| e.to_string())
 }
 
+fn usage_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("usage.json"))
+}
+
+#[derive(serde::Serialize)]
+struct UsageInfo {
+    used_bytes: u64,
+    limit_bytes: u64,
+}
+
+#[tauri::command]
+fn usage(app: AppHandle) -> Result<UsageInfo, String> {
+    let u = Usage::load(&usage_path(&app)?);
+    Ok(UsageInfo { used_bytes: u.used_bytes, limit_bytes: FREE_LIMIT_BYTES })
+}
+
+/// Where recovered files go unless the user picks another folder.
+/// The window sends the date and time as the person's computer shows them.
+#[tauri::command]
+fn default_destination(app: AppHandle, label: String) -> Result<String, String> {
+    let base = app.path().picture_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    let safe: String = label.chars().map(|c| if c.is_alphanumeric() || " -.".contains(c) { c } else { '-' }).collect();
+    Ok(base.join("G-Rescue").join(format!("Recovered {safe}")).to_string_lossy().to_string())
+}
+
+/// Moves the chosen files to the destination, sorted by type.
+#[tauri::command]
+async fn recover_files(app: AppHandle, files: Vec<FoundFile>, destination: String) -> Result<RecoverReport, String> {
+    let up = usage_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut u = Usage::load(&up);
+        let rep = recover(&files, Path::new(&destination), &mut u);
+        u.save(&up).map_err(|e| e.to_string())?;
+        Ok(rep)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A JPEG preview for a RAW photo, made from the preview the camera stored inside it.
+#[tauri::command]
+async fn raw_preview(scan_id: String, path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        grescue_core::preview::raw_preview(Path::new(&path), &Path::new(&scan_id).join("previews")).map(|p| p.to_string_lossy().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Deletes the files the user didn't keep.
+#[tauri::command]
+fn discard_scan(scan_id: String) -> Result<(), String> {
+    core_discard(Path::new(&scan_id)).map_err(|e| e.to_string())
+}
+
 /// `G-Rescue --engine-runner <job.json>` runs a scan and exits; it never opens a window.
 pub fn runner_mode() -> Option<i32> {
     let args: Vec<String> = std::env::args().collect();
@@ -168,7 +226,9 @@ pub fn runner_mode() -> Option<i32> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![list_drives, start_scan, stop_scan])
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![list_drives, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }
