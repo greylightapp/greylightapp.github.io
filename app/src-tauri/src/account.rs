@@ -1,0 +1,284 @@
+//! Google sign-in and the account records the admin website shows.
+//!
+//! Sign-in happens in the person's own browser, on G-Rescue's page on the
+//! Greylight website, with Google's own button. When they finish, the page
+//! sends the browser back to a one-time address on this computer
+//! (127.0.0.1) where the app is listening, with the sign-in. G-Rescue never
+//! sees a Google password.
+//!
+//! Records go to Greylight's Firebase project (free plan), in the
+//! `grescue_users` and `grescue_events` collections: name, email, when and
+//! from which country and time zone G-Rescue is used, the system and app
+//! version, and how much was recovered. Never file names or photos.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+
+const API_KEY: &str = "AIzaSyCy8p6h8S9Xw87aBzbBvfGY80jwL2ucAzk";
+const PROJECT: &str = "greylight-app";
+const SIGN_IN_PAGE: &str = "https://greylightapp.github.io/g-rescue/signin.html";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Session {
+    pub uid: String,
+    pub name: String,
+    pub email: String,
+    refresh_token: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Account {
+    pub name: String,
+    pub email: String,
+}
+
+fn session_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("session.json"))
+}
+
+pub fn load(app: &AppHandle) -> Option<Session> {
+    let p = session_path(app).ok()?;
+    serde_json::from_slice(&std::fs::read(p).ok()?).ok()
+}
+
+fn save(app: &AppHandle, s: &Session) -> Result<(), String> {
+    let p = session_path(app)?;
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&p, serde_json::to_vec(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn account(app: AppHandle) -> Option<Account> {
+    load(&app).map(|s| Account { name: s.name, email: s.email })
+}
+
+fn random_state() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for i in 0..4u64 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(i ^ std::process::id() as u64);
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+fn query_value(query: &str, key: &str) -> Option<String> {
+    query.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        (k == key).then(|| url_decode(v))
+    })
+}
+
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => {
+                if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                    out.push(v);
+                    i += 2;
+                }
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>G-Rescue</title><body style=\"font:16px system-ui;background:#0b0b0d;color:#f4f4f6;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h1 style=\"font-weight:600\">You're signed in</h1><p style=\"color:#a9a9af\">You can close this tab and go back to G-Rescue.</p></div>";
+
+/// Opens the browser to sign in and waits (up to 5 minutes) for it to finish.
+#[tauri::command]
+pub async fn sign_in(app: AppHandle, time_zone: String) -> Result<Account, String> {
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let state = random_state();
+    let url = format!("{SIGN_IN_PAGE}?port={port}&state={state}");
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(url, None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+    }
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let until = Instant::now() + Duration::from_secs(300);
+        while Instant::now() < until {
+            let Ok((mut stream, _)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut buf = [0u8; 16 * 1024];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let path = req.split_whitespace().nth(1).unwrap_or("");
+            let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+            if !path.starts_with("/callback") || query_value(query, "state").as_deref() != Some(state.as_str()) {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                continue;
+            }
+            let s = Session {
+                uid: query_value(query, "uid").unwrap_or_default(),
+                name: query_value(query, "name").unwrap_or_default(),
+                email: query_value(query, "email").unwrap_or_default(),
+                refresh_token: query_value(query, "refresh").unwrap_or_default(),
+            };
+            let body = DONE_PAGE.as_bytes();
+            let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+            let _ = stream.write_all(body);
+            if s.uid.is_empty() || s.refresh_token.is_empty() {
+                return Err("Sign-in didn't finish. Please try again.".to_string());
+            }
+            save(&app2, &s)?;
+            merge_remote_usage(&app2, &s);
+            report(&app2, "sign_in", json!({}), &time_zone);
+            return Ok(Account { name: s.name, email: s.email });
+        }
+        Err("Sign-in took too long. Please try again.".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn sign_out(app: AppHandle) -> Result<(), String> {
+    let p = session_path(&app)?;
+    if p.exists() {
+        std::fs::remove_file(p).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Deletes the person's G-Rescue record and their sign-in account.
+#[tauri::command]
+pub async fn delete_account(app: AppHandle) -> Result<(), String> {
+    let s = load(&app).ok_or("Not signed in.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = id_token(&s)?;
+        let doc = format!("https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/grescue_users/{}", s.uid);
+        let _ = ureq::delete(&doc).set("Authorization", &format!("Bearer {id}")).call();
+        ureq::post(&format!("https://identitytoolkit.googleapis.com/v1/accounts:delete?key={API_KEY}"))
+            .send_json(json!({ "idToken": id }))
+            .map_err(|e| format!("Couldn't delete the account: {e}"))?;
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    sign_out(app)
+}
+
+fn id_token(s: &Session) -> Result<String, String> {
+    let r: Value = ureq::post(&format!("https://securetoken.googleapis.com/v1/token?key={API_KEY}"))
+        .send_form(&[("grant_type", "refresh_token"), ("refresh_token", &s.refresh_token)])
+        .map_err(|e| e.to_string())?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+    r["id_token"].as_str().map(String::from).ok_or_else(|| "no id token".to_string())
+}
+
+/// Reinstalling doesn't reset the free 1 TB: the account's figure is kept if it's higher.
+fn merge_remote_usage(app: &AppHandle, s: &Session) {
+    let Ok(id) = id_token(s) else { return };
+    let url = format!("https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/grescue_users/{}", s.uid);
+    let Ok(resp) = ureq::get(&url).set("Authorization", &format!("Bearer {id}")).call() else { return };
+    let Ok(doc) = resp.into_json::<Value>() else { return };
+    let remote = doc["fields"]["usedBytes"]["integerValue"].as_str().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let p = dir.join("usage.json");
+    let mut u = grescue_core::usage::Usage::load(&p);
+    u.merge_remote(remote);
+    let _ = u.save(&p);
+}
+
+/// The country this computer is connecting from, as two letters (e.g. "KW").
+/// Asked from Cloudflare's free public trace page; no account or key needed.
+fn country() -> Option<String> {
+    let body = ureq::get("https://www.cloudflare.com/cdn-cgi/trace").timeout(Duration::from_secs(5)).call().ok()?.into_string().ok()?;
+    body.lines().find_map(|l| l.strip_prefix("loc=")).map(|s| s.trim().to_string()).filter(|s| s.len() == 2)
+}
+
+fn fs_value(v: &Value) -> Value {
+    match v {
+        Value::String(s) => json!({ "stringValue": s }),
+        Value::Bool(b) => json!({ "booleanValue": b }),
+        Value::Number(n) if n.is_u64() || n.is_i64() => json!({ "integerValue": n.to_string() }),
+        Value::Number(n) => json!({ "doubleValue": n.as_f64() }),
+        _ => json!({ "nullValue": null }),
+    }
+}
+
+/// Sends one usage event and updates the person's record. Runs in the
+/// background and never holds up the app; if the internet is off, it's skipped.
+pub fn report(app: &AppHandle, event: &str, extra: Value, time_zone: &str) {
+    let Some(s) = load(app) else { return };
+    let usage = grescue_core::usage::Usage::load(&app.path().app_data_dir().map(|d| d.join("usage.json")).unwrap_or_default());
+    let version = app.package_info().version.to_string();
+    let os = if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "windows") { "windows" } else { "linux" };
+    let event = event.to_string();
+    let tz = time_zone.to_string();
+    std::thread::spawn(move || {
+        let Ok(id) = id_token(&s) else { return };
+        let auth = format!("Bearer {id}");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        let country = country().unwrap_or_default();
+        let mut user = json!({
+            "name": s.name, "email": s.email, "lastOpenedAt": now, "appVersion": version, "appOs": os,
+            "country": country, "timeZone": tz, "usedBytes": usage.used_bytes,
+        });
+        if event == "sign_in" {
+            user["lastSignInAt"] = json!(now);
+        }
+        let fields: serde_json::Map<String, Value> = user.as_object().unwrap().iter().map(|(k, v)| (k.clone(), fs_value(v))).collect();
+        let mask: String = fields.keys().map(|k| format!("updateMask.fieldPaths={k}")).collect::<Vec<_>>().join("&");
+        let base = format!("https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents");
+        let _ = ureq::patch(&format!("{base}/grescue_users/{}?{mask}", s.uid)).set("Authorization", &auth).send_json(json!({ "fields": fields }));
+        let mut ev = json!({ "uid": s.uid, "type": event, "at": now, "country": country, "timeZone": tz, "appOs": os, "appVersion": version });
+        if let Value::Object(m) = extra {
+            for (k, v) in m {
+                ev[k] = v;
+            }
+        }
+        let ev_fields: serde_json::Map<String, Value> = ev.as_object().unwrap().iter().map(|(k, v)| (k.clone(), fs_value(v))).collect();
+        let _ = ureq::post(&format!("{base}/grescue_events")).set("Authorization", &auth).send_json(json!({ "fields": ev_fields }));
+    });
+}
+
+/// Called by the window: app opened, scan finished, files recovered.
+#[tauri::command]
+pub fn track(app: AppHandle, event: String, files: Option<u64>, bytes: Option<u64>, time_zone: String) {
+    let allowed = ["app_open", "scan_done", "recovered"];
+    if !allowed.contains(&event.as_str()) {
+        return;
+    }
+    report(&app, &event, json!({ "files": files.unwrap_or(0), "bytes": bytes.unwrap_or(0) }), &time_zone);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decodes_query() {
+        assert_eq!(query_value("a=1&name=Taha%20K&e=x%40y.com", "name").unwrap(), "Taha K");
+        assert_eq!(url_decode("a%2Bb+c"), "a+b c");
+    }
+}

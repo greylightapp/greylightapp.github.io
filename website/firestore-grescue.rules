@@ -1,0 +1,20 @@
+// G-Rescue additions to Greylight's Firestore security rules.
+// To be merged into the project's rules (Firebase console > Firestore > Rules)
+// in week 4, with the owner's go-ahead.
+
+    // A G-Rescue user may read and write only their own record.
+    // The admin (greylightcompany53@gmail.com) may read every record.
+    match /grescue_users/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || request.auth.token.email == 'greylightcompany53@gmail.com');
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'lastOpenedAt', 'lastSignInAt', 'appVersion', 'appOs', 'country', 'timeZone', 'usedBytes'])
+        && (resource == null || !('usedBytes' in resource.data) || request.resource.data.usedBytes >= resource.data.usedBytes);
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Usage events: anyone signed in may add their own; only the admin may read them.
+    match /grescue_events/{id} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ['sign_in', 'app_open', 'scan_done', 'recovered'];
+      allow read: if request.auth != null && request.auth.token.email == 'greylightcompany53@gmail.com';
+    }

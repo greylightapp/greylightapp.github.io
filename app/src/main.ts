@@ -9,6 +9,7 @@ import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives } from "./drives";
 import { startScan, stopScan, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
+import { currentAccount, deleteAccount, signIn, signOut, track, type Account } from "./account";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
@@ -34,6 +35,9 @@ interface ScanState {
 }
 let scan: ScanState | null = null;
 let reviewing = false;
+let account: Account | null = null;
+let signingIn = false;
+let signInError: string | null = null;
 
 const GROUP_LABEL: [Group, string][] = [
   ["photo", "Photos"], ["raw", "RAW photos"], ["video", "Videos"], ["audio", "Audio"],
@@ -79,7 +83,31 @@ function card(d: Drive): string {
   </li>`;
 }
 
+function renderSignIn(): void {
+  const theme = prefersLight.matches ? "light" : "dark";
+  app.innerHTML = `<main class="gate">
+    ${mark(88, theme)}
+    <h1>Welcome to G-Rescue</h1>
+    <p class="lead">Free data recovery for photographers, videographers and designers. Sign in once to start.</p>
+    ${signInError ? `<p class="note warn" role="alert">${WARN}<span>${esc(signInError)}</span></p>` : ""}
+    <button class="primary google" id="google" ${signingIn ? "disabled" : ""}>${signingIn ? "Finish signing in in your browser…" : "Continue with Google"}</button>
+    <p class="fine">Opens your browser. G-Rescue keeps your name, email, country and how much you've recovered, to run the free 1 TB. Your files never leave this computer.</p>
+  </main>`;
+  app.querySelector("#google")!.addEventListener("click", async () => {
+    signingIn = true; signInError = null; renderSignIn();
+    try {
+      account = await signIn();
+      track("app_open");
+      signingIn = false;
+      render(); refresh();
+    } catch (e) {
+      signingIn = false; signInError = String(e); renderSignIn();
+    }
+  });
+}
+
 function render(): void {
+  if (!account) return renderSignIn();
   if (scan) return renderScan(scan);
   const theme = prefersLight.matches ? "light" : "dark";
   const removable = drives.filter((d) => !d.is_system);
@@ -93,7 +121,13 @@ function render(): void {
   app.innerHTML = `
   <header class="top">
     <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div>
-    <button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>
+    <div class="top-actions">
+      <button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>
+      ${account ? `<details class="acct"><summary class="ghost" aria-label="Account: ${esc(account.name)}">${esc(account.name.split(" ")[0] || account.email)}</summary>
+        <div class="menu"><p class="who">${esc(account.name)}<br><span>${esc(account.email)}</span></p>
+        <button class="menu-item" id="signout">Sign out</button>
+        <button class="menu-item danger" id="delete">Delete my account</button></div></details>` : ""}
+    </div>
   </header>
   <main>
     <section class="intro">
@@ -116,6 +150,11 @@ function render(): void {
     }),
   );
   app.querySelector("#refresh")!.addEventListener("click", refresh);
+  app.querySelector("#signout")?.addEventListener("click", async () => { await signOut(); account = null; render(); });
+  app.querySelector("#delete")?.addEventListener("click", async () => {
+    if (!confirm("Delete your G-Rescue account? Your recovered files stay on this computer. Your free 1 TB counter on this computer is kept.")) return;
+    try { await deleteAccount(); account = null; render(); } catch (e) { alert(String(e)); }
+  });
   app.querySelector("#scan")!.addEventListener("click", () => chosen && begin(chosen));
 }
 
@@ -199,6 +238,7 @@ async function begin(drive: Drive): Promise<void> {
       case "error": st.error = e.message; break;
       case "done":
         st.done = true; st.stopped = e.stopped; window.clearInterval(ticker);
+        track("scan_done", st.total, st.bytes);
         st.elapsed = Math.max(st.elapsed, e.elapsed_secs);
         break;
     }
@@ -230,7 +270,11 @@ async function refresh(): Promise<void> {
 }
 
 prefersLight.addEventListener("change", render);
-render();
-refresh();
+currentAccount().then((a) => {
+  account = a;
+  if (a) track("app_open");
+  render();
+  refresh();
+});
 // New cards appear by themselves: check again every few seconds.
-setInterval(() => { if (!scan) refresh(); }, 3000);
+setInterval(() => { if (!scan && account) refresh(); }, 3000);

@@ -179,3 +179,20 @@ main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 40px 32p
 .facts li { display: flex; justify-content: space-between; padding: 13px 18px; border-top: 1px solid var(--line); }
 .facts li:first-child { border-top: none; }
 .facts span { color: var(--muted); }
+
+/* ---- sign-in and account ---- */
+.gate { min-height: 100vh; max-width: 520px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
+.gate h1 { margin: 20px 0 6px; font: 600 34px/1.15 Sora, Inter, sans-serif; letter-spacing: -0.025em; }
+.gate .lead { margin-bottom: 26px; }
+.gate .google { min-width: 280px; }
+.fine { margin-top: 18px; font-size: 13px; color: var(--soft); max-width: 420px; }
+.top-actions { display: flex; gap: 10px; align-items: center; }
+.acct { position: relative; }
+.acct summary { list-style: none; display: inline-flex; align-items: center; }
+.acct summary::-webkit-details-marker { display: none; }
+.menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 240px; padding: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.who { margin: 6px 10px 10px; font-weight: 500; }
+.who span { font-weight: 400; color: var(--muted); font-size: 13px; }
+.menu-item { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0 10px; border: none; border-radius: 10px; background: transparent; }
+.menu-item:hover { background: var(--panel-2); }
+.menu-item.danger { color: var(--warn); }

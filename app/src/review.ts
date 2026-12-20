@@ -2,6 +2,7 @@
 // choosing files, picking where to save, and the final report.
 import { inApp, formatSize, type Drive } from "./drives";
 import type { FoundFile, Group } from "./scan";
+import { track } from "./account";
 
 export interface RecoverReport {
   destination: string;
@@ -204,6 +205,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
       const bytes = picked.reduce((a, f) => a + f.size_bytes, 0);
       rep = { destination, recovered: picked.length, recovered_bytes: bytes, failed: [], over_limit: 0, used_bytes_after: used + bytes };
     }
+    if (rep.recovered) track("recovered", rep.recovered, rep.recovered_bytes);
     showReport(rep, picked.length);
   }
 

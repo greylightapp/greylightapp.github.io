@@ -1,5 +1,7 @@
 //! The desktop app shell: opens the window and passes requests to the core.
 
+mod account;
+
 use grescue_core::recover::{discard_scan as core_discard, recover, RecoverReport};
 use grescue_core::runner::{request_stop, write_job, EventTail, ScanJob};
 use grescue_core::scan::{FoundFile, ScanEvent};
@@ -228,7 +230,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![list_drives, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
+        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, list_drives, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }
