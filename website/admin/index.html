@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G-Rescue admin</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Sora; src: url(fonts/sora-latin-600-normal.woff2) format('woff2'); font-weight: 600; }
+@font-face { font-family: Sora; src: url(fonts/sora-latin-700-normal.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Inter; src: url(fonts/inter-latin-400-normal.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Inter; src: url(fonts/inter-latin-500-normal.woff2) format('woff2'); font-weight: 500; }
+@font-face { font-family: Inter; src: url(fonts/inter-latin-600-normal.woff2) format('woff2'); font-weight: 600; }
+:root { --ink:#0b0b0d; --ink2:#121215; --ink3:#1a1a1f; --line:#26262c; --line2:#34343b; --text:#f4f4f6; --text2:#a9a9af; --text3:#74747b; --head:Sora,Inter,system-ui,sans-serif; --body:Inter,system-ui,-apple-system,'Segoe UI',sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 14px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+button, select, input { font: inherit; color: inherit; }
+.wrap { width: min(1240px, 100% - 40px); margin: 0 auto; }
+header { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(11,11,13,.85); backdrop-filter: blur(12px); z-index: 5; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; height: 62px; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 16px var(--head); }
+.brand span { color: var(--text3); font: 500 12px var(--body); border: 1px solid var(--line2); border-radius: 99px; padding: 2px 8px; }
+.tools { display: flex; align-items: center; gap: 10px; }
+.seg { display: flex; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 7px 12px; color: var(--text2); cursor: pointer; }
+.seg button.on { background: var(--text); color: var(--ink); font-weight: 600; }
+.b { background: var(--ink2); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 12px; cursor: pointer; color: var(--text); }
+.b:hover { border-color: #4a4a52; }
+.b.primary { background: var(--text); color: var(--ink); border-color: var(--text); font-weight: 600; }
+.who { color: var(--text3); font-size: 13px; }
+main { padding: 28px 0 64px; }
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 18px; }
+.kpi { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--ink2); }
+.kpi .l { color: var(--text3); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.kpi .v { font: 700 30px/1.15 var(--head); letter-spacing: -.02em; margin-top: 8px; }
+.kpi .s { color: var(--text2); font-size: 12.5px; margin-top: 2px; }
+.card { border: 1px solid var(--line); border-radius: 16px; background: var(--ink2); padding: 18px; min-width: 0; }
+.card h2 { font: 600 15px var(--head); margin: 0 0 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card h2 small { font: 400 12px var(--body); color: var(--text3); }
+.row { display: grid; gap: 12px; margin-bottom: 12px; }
+.r2 { grid-template-columns: 1.6fr 1fr; } .r3 { grid-template-columns: repeat(3, 1fr); }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding-top: 6px; }
+.bars div { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; min-width: 0; }
+.bars i { display: block; border-radius: 2px 2px 0 0; }
+.bars .o { background: #4a4a50; } .bars .sc { background: #a9a9af; } .bars .rc { background: #f4f4f6; }
+.axis { display: flex; justify-content: space-between; color: var(--text3); font-size: 11px; margin-top: 6px; }
+.legend { display: flex; gap: 14px; color: var(--text2); font-size: 12px; font-weight: 400; font-family: var(--body); }
+.legend b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.list { display: grid; gap: 8px; }
+.li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; font-size: 13.5px; }
+.li .bar { grid-column: 1 / -1; height: 4px; border-radius: 99px; background: var(--ink3); overflow: hidden; }
+.li .bar i { display: block; height: 100%; background: linear-gradient(90deg, #4a4a50, #f4f4f6); border-radius: inherit; }
+.li .n { color: var(--text2); font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--text3); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; padding: 8px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--ink2); cursor: pointer; white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--line); color: var(--text2); white-space: nowrap; }
+td.main { color: var(--text); }
+.scroll { max-height: 460px; overflow: auto; }
+.ev { display: inline-block; font-size: 11.5px; border: 1px solid var(--line2); border-radius: 99px; padding: 1px 8px; color: var(--text2); }
+.ev.recovered { color: var(--ink); background: var(--text); border-color: var(--text); }
+.ev.scan_done { color: var(--text); border-color: #6b6b72; }
+input.q { background: var(--ink); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 10px; width: 220px; }
+.empty { color: var(--text3); padding: 24px 0; text-align: center; }
+.gate { min-height: calc(100vh - 62px); display: grid; place-items: center; text-align: center; }
+.gate h1 { font: 700 30px var(--head); letter-spacing: -.02em; margin: 18px 0 8px; }
+.gate p { color: var(--text2); margin: 0 0 22px; }
+.err { color: #f0b46a; }
+@media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } .r2, .r3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lg" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lg)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg>
+      G-Rescue <span>Admin</span>
+    </div>
+    <div class="tools" id="tools" hidden>
+      <div class="seg" id="range"><button data-d="1">Today</button><button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="0">All time</button></div>
+      <button class="b" id="refresh">Refresh</button>
+      <span class="who" id="who"></span>
+      <button class="b" id="out">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<div class="gate" id="gate">
+  <div>
+    <svg viewBox="0 0 200 200" width="64" height="64" style="margin:0 auto" aria-hidden="true"><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lg)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg>
+    <h1>G-Rescue admin</h1>
+    <p id="gmsg">Private. Sign in with the Greylight account.</p>
+    <button class="b primary" id="in" disabled>Sign in with Google</button>
+  </div>
+</div>
+
+<main id="dash" hidden>
+  <div class="wrap">
+    <div class="kpis">
+      <div class="kpi"><div class="l">Users</div><div class="v" id="k-users">–</div><div class="s" id="k-users-s"></div></div>
+      <div class="kpi"><div class="l">Active</div><div class="v" id="k-active">–</div><div class="s" id="k-active-s"></div></div>
+      <div class="kpi"><div class="l">Scans</div><div class="v" id="k-scans">–</div><div class="s" id="k-scans-s"></div></div>
+      <div class="kpi"><div class="l">Files recovered</div><div class="v" id="k-files">–</div><div class="s" id="k-files-s"></div></div>
+      <div class="kpi"><div class="l">Data recovered</div><div class="v" id="k-bytes">–</div><div class="s" id="k-bytes-s"></div></div>
+    </div>
+
+    <div class="row r2">
+      <div class="card"><h2>Activity by day <span class="legend"><span><b style="background:#4a4a50"></b>Opened</span><span><b style="background:#a9a9af"></b>Scans</span><span><b style="background:#f4f4f6"></b>Recoveries</span></span></h2><div class="bars" id="bars"></div><div class="axis" id="axis"></div></div>
+      <div class="card"><h2>Countries <small>people</small></h2><div class="list" id="countries"></div></div>
+    </div>
+
+    <div class="row r3">
+      <div class="card"><h2>Computers</h2><div class="list" id="oses"></div></div>
+      <div class="card"><h2>App versions</h2><div class="list" id="versions"></div></div>
+      <div class="card"><h2>Time zones</h2><div class="list" id="zones"></div></div>
+    </div>
+
+    <div class="row">
+      <div class="card"><h2>Live activity <small>when, who and from where · your time</small></h2><div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Country</th><th>Time zone</th><th>Computer</th><th>Files</th><th>Size</th></tr></thead><tbody id="events"></tbody></table></div></div>
+    </div>
+
+    <div class="row">
+      <div class="card"><h2>Users <span class="tools"><input class="q" id="q" placeholder="Search name, email, country"><button class="b" id="csv">Download CSV</button></span></h2><div class="scroll"><table><thead><tr><th data-k="name">Name</th><th data-k="email">Email</th><th data-k="country">Country</th><th data-k="timeZone">Time zone</th><th data-k="appOs">Computer</th><th data-k="appVersion">Version</th><th data-k="lastOpenedAt">Last opened</th><th data-k="lastSignInAt">Signed in</th><th data-k="usedBytes">Recovered</th></tr></thead><tbody id="users"></tbody></table></div></div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { signInWithGoogle, onUser, signOut, loadUsers, loadEvents, ADMIN_EMAIL } from './fb.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const countryName = (() => { let dn; try { dn = new Intl.DisplayNames(['en'], { type: 'region' }); } catch {} return c => { if (!c) return 'Unknown'; try { return dn ? dn.of(c) : c; } catch { return c; } }; })();
+const OS = { macos: 'Mac', windows: 'Windows', linux: 'Linux' };
+const num = n => Number(n || 0);
+const fmtN = n => num(n).toLocaleString('en');
+const fmtB = b => { b = num(b); if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB'; if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB'; if (b >= 1e6) return (b / 1e6).toFixed(0) + ' MB'; return b ? (b / 1e3).toFixed(0) + ' KB' : '0'; };
+const fmtT = ms => ms ? new Date(num(ms)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', recovered: 'Recovered' };
+
+let users = [], events = [], days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
+
+$('in').addEventListener('click', async () => {
+  $('in').disabled = true; $('gmsg').className = ''; $('gmsg').textContent = 'Signing in…';
+  try { await signInWithGoogle(); } catch { $('gmsg').textContent = 'Sign-in didn\'t work. Try again.'; $('gmsg').className = 'err'; $('in').disabled = false; }
+});
+$('out').addEventListener('click', () => signOut());
+$('refresh').addEventListener('click', () => load());
+$('range').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; days = Number(b.dataset.d); $('range').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+$('q').addEventListener('input', renderUsers);
+$('csv').addEventListener('click', downloadCsv);
+document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : -1; sortKey = k; renderUsers(); }));
+
+onUser(async user => {
+  if (!user) { $('dash').hidden = true; $('tools').hidden = true; $('gate').hidden = false; $('gmsg').className = ''; $('gmsg').textContent = 'Private. Sign in with the Greylight account.'; $('in').disabled = false; return; }
+  if ((user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+    $('gmsg').textContent = `${user.email} doesn't have access. Sign in with the Greylight account.`; $('gmsg').className = 'err';
+    await signOut(); return;
+  }
+  $('gate').hidden = true; $('dash').hidden = false; $('tools').hidden = false; $('who').textContent = user.email;
+  load();
+});
+
+async function load() {
+  $('refresh').disabled = true; $('refresh').textContent = 'Loading…';
+  try { [users, events] = await Promise.all([loadUsers(), loadEvents()]); render(); }
+  catch (e) { $('events').innerHTML = `<tr><td colspan="8" class="empty err">Couldn't load data: ${esc(e.message || e)}</td></tr>`; }
+  $('refresh').disabled = false; $('refresh').textContent = 'Refresh';
+}
+
+function inRange(ms) { if (!days) return true; const start = days === 1 ? new Date().setHours(0, 0, 0, 0) : Date.now() - days * 864e5; return num(ms) >= start; }
+
+function render() {
+  const ev = events.filter(e => inRange(e.at));
+  const label = days === 1 ? 'today' : days ? `last ${days} days` : 'all time';
+  const active = new Set(ev.map(e => e.uid));
+  const newUsers = users.filter(u => inRange(u.lastSignInAt)).length;
+  const scans = ev.filter(e => e.type === 'scan_done');
+  const recs = ev.filter(e => e.type === 'recovered');
+  $('k-users').textContent = fmtN(users.length); $('k-users-s').textContent = `${fmtN(newUsers)} signed in, ${label}`;
+  $('k-active').textContent = fmtN(active.size); $('k-active-s').textContent = `people who used it, ${label}`;
+  $('k-scans').textContent = fmtN(scans.length); $('k-scans-s').textContent = `${fmtN(scans.reduce((a, e) => a + num(e.files), 0))} files found`;
+  $('k-files').textContent = fmtN(recs.reduce((a, e) => a + num(e.files), 0)); $('k-files-s').textContent = `in ${fmtN(recs.length)} recoveries, ${label}`;
+  $('k-bytes').textContent = fmtB(recs.reduce((a, e) => a + num(e.bytes), 0)); $('k-bytes-s').textContent = `${fmtB(users.reduce((a, u) => a + num(u.usedBytes), 0))} by everyone, all time`;
+
+  // Activity by day
+  const nDays = days && days > 1 ? days : 30, start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - nDays + 1);
+  const buckets = Array.from({ length: nDays }, () => ({ o: 0, sc: 0, rc: 0 }));
+  for (const e of events) { const i = Math.floor((num(e.at) - start) / 864e5); if (i < 0 || i >= nDays) continue; if (e.type === 'scan_done') buckets[i].sc++; else if (e.type === 'recovered') buckets[i].rc++; else buckets[i].o++; }
+  const max = Math.max(1, ...buckets.map(b => b.o + b.sc + b.rc));
+  $('bars').innerHTML = buckets.map((b, i) => { const d = new Date(start.getTime() + i * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return `<div title="${d}: ${b.o} opened, ${b.sc} scans, ${b.rc} recoveries"><i class="o" style="height:${b.o / max * 150}px"></i><i class="sc" style="height:${b.sc / max * 150}px"></i><i class="rc" style="height:${b.rc / max * 150}px"></i></div>`; }).join('');
+  $('axis').innerHTML = `<span>${start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>Today</span>`;
+
+  const pool = days ? users.filter(u => active.has(u.id)) : users;
+  list('countries', count(pool, u => countryName(u.country)), 8);
+  list('oses', count(pool, u => OS[u.appOs] || u.appOs || 'Unknown'), 4);
+  list('versions', count(pool, u => u.appVersion ? 'Version ' + u.appVersion : 'Unknown'), 5);
+  list('zones', count(pool, u => u.timeZone || 'Unknown'), 6);
+
+  const byId = Object.fromEntries(users.map(u => [u.id, u]));
+  $('events').innerHTML = ev.slice(0, 300).map(e => { const u = byId[e.uid] || {}; return `<tr><td>${fmtT(e.at)}</td><td class="main">${esc(u.name || u.email || 'Deleted account')}</td><td><span class="ev ${esc(e.type)}">${esc(EVT[e.type] || e.type)}</span></td><td>${esc(countryName(e.country))}</td><td>${esc(e.timeZone || '–')}</td><td>${esc(OS[e.appOs] || e.appOs || '–')} ${esc(e.appVersion || '')}</td><td>${e.files ? fmtN(e.files) : '–'}</td><td>${e.bytes ? fmtB(e.bytes) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">No activity ${label} yet.</td></tr>`;
+  renderUsers();
+}
+
+function count(arr, key) { const m = new Map(); for (const x of arr) { const k = key(x); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); }
+function list(id, rows, n) {
+  const total = rows.reduce((a, r) => a + r[1], 0) || 1;
+  $(id).innerHTML = rows.slice(0, n).map(([k, v]) => `<div class="li"><span>${esc(k)}</span><span class="n">${fmtN(v)} · ${Math.round(v / total * 100)}%</span><div class="bar"><i style="width:${v / total * 100}%"></i></div></div>`).join('') || '<div class="empty">No one yet.</div>';
+}
+
+function filteredUsers() {
+  const q = $('q').value.trim().toLowerCase();
+  return users.filter(u => !q || [u.name, u.email, countryName(u.country), u.timeZone].some(v => String(v || '').toLowerCase().includes(q)))
+    .sort((a, b) => { const x = a[sortKey] ?? '', y = b[sortKey] ?? ''; return (typeof x === 'number' || typeof y === 'number' ? num(x) - num(y) : String(x).localeCompare(String(y))) * sortDir; });
+}
+function renderUsers() {
+  $('users').innerHTML = filteredUsers().map(u => `<tr><td class="main">${esc(u.name || '–')}</td><td>${esc(u.email)}</td><td>${esc(countryName(u.country))}</td><td>${esc(u.timeZone || '–')}</td><td>${esc(OS[u.appOs] || u.appOs || '–')}</td><td>${esc(u.appVersion || '–')}</td><td>${fmtT(u.lastOpenedAt)}</td><td>${fmtT(u.lastSignInAt)}</td><td>${fmtB(u.usedBytes)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No users yet.</td></tr>';
+}
+function downloadCsv() {
+  const cols = ['name', 'email', 'country', 'timeZone', 'appOs', 'appVersion', 'lastOpenedAt', 'lastSignInAt', 'usedBytes'];
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = filteredUsers().map(u => cols.map(c => c.endsWith('At') && u[c] ? new Date(num(u[c])).toISOString() : c === 'country' ? countryName(u.country) : u[c]).map(cell).join(','));
+  const blob = new Blob([[cols.join(','), ...rows].join('\n')], { type: 'text/csv' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `g-rescue-users-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+$('in').disabled = false;
+</script>
+</body>
+</html>

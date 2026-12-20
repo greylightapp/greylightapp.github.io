@@ -6,7 +6,7 @@ import "./styles.css";
 
 import { mark } from "./logo";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
-import { Drive, KIND_LABEL, formatSize, listDrives } from "./drives";
+import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
 import { startScan, stopScan, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
 import { currentAccount, deleteAccount, signIn, signOut, track, type Account } from "./account";
@@ -91,8 +91,14 @@ function renderSignIn(): void {
     <p class="lead">Free data recovery for photographers, videographers and designers. Sign in once to start.</p>
     ${signInError ? `<p class="note warn" role="alert">${WARN}<span>${esc(signInError)}</span></p>` : ""}
     <button class="primary google" id="google" ${signingIn ? "disabled" : ""}>${signingIn ? "Finish signing in in your browser…" : "Continue with Google"}</button>
-    <p class="fine">Opens your browser. G-Rescue keeps your name, email, country and how much you've recovered, to run the free 1 TB. Your files never leave this computer.</p>
+    <p class="fine">Opens your browser. G-Rescue keeps your name, email, country and how much you've recovered, to run the free 1 TB. Your files never leave this computer. <a href="#" id="privacy">Privacy</a></p>
   </main>`;
+  app.querySelector("#privacy")!.addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (!inApp) return void window.open("https://g-rescue.web.app/privacy", "_blank");
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl("https://g-rescue.web.app/privacy");
+  });
   app.querySelector("#google")!.addEventListener("click", async () => {
     signingIn = true; signInError = null; renderSignIn();
     try {

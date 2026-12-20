@@ -1,0 +1,41 @@
+{
+  "firestore": { "rules": "firestore.rules" },
+  "hosting": [
+    {
+      "target": "download",
+      "public": "download",
+      "cleanUrls": true,
+      "ignore": ["**/.*", "**/node_modules/**"],
+      "redirects": [
+        { "source": "/download/mac-apple", "destination": "/files/G-Rescue_0.1.0_aarch64.dmg", "type": 302 },
+        { "source": "/download/mac-intel", "destination": "/files/G-Rescue_0.1.0_x64.dmg", "type": 302 },
+        { "source": "/download/windows", "destination": "/files/G-Rescue_0.1.0_x64-setup.exe", "type": 302 },
+        { "source": "/download/windows-arm", "destination": "/files/G-Rescue_0.1.0_arm64-setup.exe", "type": 302 }
+      ],
+      "headers": [
+        { "source": "**", "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+          { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+        ] },
+        { "source": "/files/**", "headers": [ { "key": "Content-Disposition", "value": "attachment" }, { "key": "Cache-Control", "value": "public, max-age=3600" } ] },
+        { "source": "/fonts/**", "headers": [ { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" } ] }
+      ]
+    },
+    {
+      "target": "admin",
+      "public": "admin",
+      "ignore": ["**/.*"],
+      "headers": [
+        { "source": "**", "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "X-Frame-Options", "value": "DENY" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
+          { "key": "Cache-Control", "value": "no-cache" }
+        ] }
+      ]
+    }
+  ]
+}

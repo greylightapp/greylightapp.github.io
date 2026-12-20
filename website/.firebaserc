@@ -1,0 +1,4 @@
+{
+  "projects": { "default": "g-rescue" },
+  "targets": { "g-rescue": { "hosting": { "download": ["g-rescue"], "admin": ["g-rescue-admin"] } } }
+}
