@@ -273,6 +273,7 @@ fn sanitize(name: &str) -> String {
 }
 
 /// On Windows, engine programs must not flash a console window.
+#[allow(unused_mut)]
 fn hidden(mut cmd: Command) -> Command {
     #[cfg(windows)]
     {

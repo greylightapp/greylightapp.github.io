@@ -206,7 +206,9 @@ def check_cards(work, manifest, cards):
         failed |= bool(missing)
         report["scenarios"].append(entry)
         qs = f"{len(q_ok):2}" if q is not None else " -"
-        print(f"{name:16} quick {qs}/{len(manifest)}  deep {len(d_ok):2}/{len(manifest)}  -> {entry['result']}")
+        line = f"{name:16} quick {qs}/{len(manifest)}  deep {len(d_ok):2}/{len(manifest)}  -> {entry['result']}"
+        print(line)
+        annotate("notice" if not missing else "error", f"{sys.platform} {line} missing={missing}")
     with open(os.path.join(work, "report.json"), "w") as f:
         json.dump(report, f, indent=2)
     return failed
@@ -246,5 +248,18 @@ def main():
     sys.exit(1 if check_cards(work, manifest, cards) else 0)
 
 
+def annotate(level, msg):
+    """In the cloud build, results also show as notes on the run page."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(f"::{level}::" + msg.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        annotate("error", "robot test crashed on " + sys.platform + ":\n" + traceback.format_exc()[-3000:])
+        raise
