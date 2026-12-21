@@ -87,12 +87,12 @@ jobs:
             target/**/release/bundle/dmg/*.dmg
           retention-days: 14
 
-  # When a version is tagged (g-rescue-v0.1.0 and so on), put the tested
+  # When a commit on the g-rescue branch has [release] in its message, put the tested
   # installers on the g-rescue-downloads branch, where the website picks them
   # up. This is not a GitHub release, so it never shows on Greylight's page.
   publish-downloads:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/g-rescue-v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/g-rescue' && contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,9 +108,9 @@ jobs:
           ls -la out
           test "$(ls out | wc -l)" -ge 4
           cd out
-          echo "G-Rescue ${GITHUB_REF_NAME} installers, built and tested by commit ${GITHUB_SHA}." > README.md
+          echo "G-Rescue installers, built and tested by commit ${GITHUB_SHA}." > README.md
           sha256sum *.dmg *.exe > SHA256SUMS.txt
           git init -q -b g-rescue-downloads
           git -c user.name="G-Rescue build" -c user.email="greylightcompany53@gmail.com" add -A
-          git -c user.name="G-Rescue build" -c user.email="greylightcompany53@gmail.com" commit -qm "Installers for ${GITHUB_REF_NAME}"
+          git -c user.name="G-Rescue build" -c user.email="greylightcompany53@gmail.com" commit -qm "Installers from ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" g-rescue-downloads
