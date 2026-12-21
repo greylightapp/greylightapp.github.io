@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to recover files with G-Rescue</title>
+<meta name="description" content="Animated step-by-step guide to recovering deleted or formatted photos, RAW files, videos and design files with G-Rescue.">
+<meta property="og:title" content="How to recover files with G-Rescue">
+<meta property="og:description" content="Animated step-by-step guide to recovering deleted or formatted photos, RAW files, videos and design files with G-Rescue.">
+<meta property="og:image" content="https://g-rescue.web.app/og.png">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="nav scrolled">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lg" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lg)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg>
+      G-Rescue <small>by Greylight</small>
+    </a>
+    <nav><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone</a><a class="pill" href="/#download">Download free</a></nav>
+  </div>
+</header>
+
+
+<main>
+<section class="g-hero" style="border-top:0">
+  <div class="wrap">
+    <p class="eyebrow">How to recover</p>
+    <h1>Get your files back, step by step.</h1>
+    <p class="lead">Watch the whole recovery in about a minute, using the real G-Rescue screens. The same steps work for SD cards, external drives, USB sticks and laptop drives.</p>
+    <div class="g-meta"><span><i></i>Mac and Windows</span><span><i></i>Photos, RAW, video, audio, design files</span><span><i></i>Free up to 1 TB</span></div>
+  </div>
+</section>
+<section style="border-top:0;padding-top:12px">
+  <div class="wrap">
+    <div class="g-layout">
+      <div><div id="player"></div>
+        <div class="callout"><b>Don't have G-Rescue yet?</b> <a href="/install">See the install guide</a> or <a href="/#download">download it free</a>.</div>
+      </div>
+      <aside class="g-side"><h2>Step by step</h2><p class="sub">Click any step to watch it.</p><ol class="gsteps" id="steps"></ol></aside>
+    </div>
+
+    <div class="g-written g-trouble">
+      <p class="eyebrow">Good to know</p>
+      <h2>Getting the best results</h2>
+      <div class="faq" style="max-width:none">
+        <details><summary>My card doesn't appear in G-Rescue</summary><p>Unplug the card reader and plug it back in, then press <b>Refresh</b>. Try a different USB port or reader. If your computer asks to format or "initialise" the card, press <b>Cancel</b>: never format it before recovering.</p></details>
+        <details><summary>How long does a scan take?</summary><p>Most memory cards take a few minutes to half an hour. A large hard drive can take several hours. You can keep using your computer, but don't unplug the card until it's finished.</p></details>
+        <details><summary>Some photos open half grey or damaged</summary><p>Part of those files was written over before the scan, usually by new photos. G-Rescue can't bring back data that was replaced. Free photo repair is planned for a future update.</p></details>
+        <details><summary>Why do deep-scan files have names like f0004593.jpg?</summary><p>After a format, the card no longer remembers file names. The files themselves are complete; only the names are new.</p></details>
+        <details><summary>Can I recover from my laptop's own drive?</summary><p>Yes, but scan as soon as possible: laptop SSDs often clear deleted files within minutes. Save the recovered files to an external drive if you can.</p></details>
+        <details><summary>What happens to the 1 TB limit?</summary><p>Each person can recover up to 1 TB of files for free. The report after each recovery shows how much you have left.</p></details>
+        <details><summary>Something went wrong</summary><p>Use <b>Report a problem</b> in G-Rescue's account menu. It opens an email to us with the app version filled in, and never includes your files or file names.</p></details>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <div>G-Rescue by Greylight · Free and open source (GPL).</div>
+    <nav><a href="/">Home</a><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone guide</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact</a></nav>
+  </div>
+</footer>
+<script type="module">
+import { GuidePlayer } from './guide.js';
+import { recover } from './guide-scenes.js';
+window.gp = new GuidePlayer(document.getElementById('player'), { ...recover(), stepsEl: document.getElementById('steps'), label: 'How to recover' });
+</script>
+</body>
+</html>
