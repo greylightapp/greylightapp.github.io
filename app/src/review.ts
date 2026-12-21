@@ -1,6 +1,7 @@
 // Review and recover: previews of everything found, filters by type,
 // choosing files, picking where to save, and the final report.
 import { inApp, formatSize, type Drive } from "./drives";
+import { openLink } from "./support";
 import type { FoundFile, Group } from "./scan";
 import { track } from "./account";
 
@@ -226,6 +227,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
       </ul>
       ${rep.failed.length ? `<h2 class="sub">Why some files couldn't be saved</h2><ul class="latest">${rep.failed.slice(0, 8).map(([n, why]) => `<li><span class="fname">${esc(n)}</span><span class="fsize">${esc(why)}</span></li>`).join("")}</ul>` : ""}
       <p class="calm"><strong>Nothing on ${esc(ctx.drive.name)} was changed.</strong> ${problems ? "" : "If a photo opens damaged, the card may have written over part of it before the scan."} Keep the card unused until you've checked your files.</p>
+      ${rep.recovered ? `<div class="share"><p><strong>Did G-Rescue help?</strong> Tell a photographer or designer friend. It's free for them too.</p><div class="share-actions"><button class="ghost small" id="copy-link">Copy link</button><button class="ghost small" id="share-wa">Share on WhatsApp</button></div></div>` : ""}
     </main>
     <footer class="bar">
       <p class="bar-text">When you press Done, the files you didn't choose are removed from G-Rescue's temporary folder.</p>
@@ -235,6 +237,14 @@ export async function showReview(ctx: Ctx): Promise<void> {
       if (!inApp) return;
       const { openPath } = await import("@tauri-apps/plugin-opener");
       await openPath(rep.destination);
+    });
+    const SHARE_URL = "https://g-rescue.web.app";
+    app.querySelector("#copy-link")?.addEventListener("click", async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(SHARE_URL); b.textContent = "Link copied"; } catch { b.textContent = SHARE_URL; }
+    });
+    app.querySelector("#share-wa")?.addEventListener("click", () => {
+      openLink(`https://wa.me/?text=${encodeURIComponent(`I got my lost photos back with G-Rescue. It's free for Mac and Windows: ${SHARE_URL}`)}`);
     });
     app.querySelector("#done")!.addEventListener("click", async () => {
       if (inApp) { try { await call("discard_scan", { scanId: ctx.scanId }); } catch { /* already gone */ } }
