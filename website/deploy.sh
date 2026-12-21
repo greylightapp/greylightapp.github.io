@@ -7,21 +7,25 @@ cd ~
 rm -rf grescue grescue-dl
 git clone -q -b g-rescue --depth 1 "$REPO" grescue
 cd grescue/website
-mkdir -p download/files
+# Installers stay on GitHub (Firebase's free plan doesn't host program files);
+# the website's download buttons forward to them.
+RAW=https://raw.githubusercontent.com/greylightapp/greylightapp.github.io/g-rescue-downloads
+rm -rf download/files
+FILES=""
 if git ls-remote --exit-code "$REPO" g-rescue-downloads >/dev/null 2>&1; then
   git clone -q -b g-rescue-downloads --depth 1 "$REPO" ~/grescue-dl
-  cp ~/grescue-dl/*.dmg ~/grescue-dl/*-setup.exe ~/grescue-dl/SHA256SUMS.txt download/files/
-  echo "Installers:"; ls -la download/files
+  FILES=$(cd ~/grescue-dl && ls *.dmg *-setup.exe 2>/dev/null | tr '\n' ' ')
+  echo "Installers: $FILES"
 else
   echo "No installers published yet; the download buttons will wait for them."
 fi
-# Point each download button at the file that was actually built.
-python3 - <<'PY'
-import json, glob, os, re
-files = [os.path.basename(f) for f in glob.glob('download/files/*')]
+FILES="$FILES" RAW="$RAW" python3 - <<'PY'
+import json, os, re
+files = os.environ.get('FILES', '').split()
+raw = os.environ['RAW']
 def pick(pat):
     m = [f for f in files if re.search(pat, f)]
-    return '/files/' + m[0] if m else '/#download'
+    return f'{raw}/{m[0]}' if m else '/#download'
 cfg = json.load(open('firebase.json'))
 site = next(h for h in cfg['hosting'] if h['target'] == 'download')
 site['redirects'] = [
@@ -30,6 +34,7 @@ site['redirects'] = [
   {'source': '/download/windows', 'destination': pick(r'x64-setup\.exe$'), 'type': 302},
   {'source': '/download/windows-arm', 'destination': pick(r'arm64-setup\.exe$'), 'type': 302},
 ]
+site['headers'] = [h for h in site['headers'] if h['source'] != '/files/**']
 json.dump(cfg, open('firebase.json', 'w'), indent=2)
 for r in site['redirects']: print(r['source'], '->', r['destination'])
 PY
