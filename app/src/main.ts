@@ -7,6 +7,7 @@ import "./styles.css";
 import { mark } from "./logo";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
+import { Update, checkUpdate, noteProblem, openLink, reportProblem } from "./support";
 import { startScan, stopScan, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
 import { currentAccount, deleteAccount, signIn, signOut, track, type Account } from "./account";
@@ -17,6 +18,8 @@ const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
 let drives: Drive[] = [];
 let selected: string | null = null;
 let error: string | null = null;
+let update: Update | null = null;
+let updateHidden = false;
 
 interface ScanState {
   drive: Drive;
@@ -131,6 +134,7 @@ function render(): void {
       <button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>
       ${account ? `<details class="acct"><summary class="ghost" aria-label="Account: ${esc(account.name)}">${esc(account.name.split(" ")[0] || account.email)}</summary>
         <div class="menu"><p class="who">${esc(account.name)}<br><span>${esc(account.email)}</span></p>
+        <button class="menu-item" id="report">Report a problem</button>
         <button class="menu-item" id="signout">Sign out</button>
         <button class="menu-item danger" id="delete">Delete my account</button></div></details>` : ""}
     </div>
@@ -141,7 +145,8 @@ function render(): void {
       <p class="lead">Pick the card or drive you lost files from. G-Rescue only reads it and never writes to it.</p>
       <p class="calm"><strong>Stop using the card.</strong> Don't take new photos or format it again: every new file can cover what you lost.</p>
     </section>
-    ${error ? `<p class="note warn" role="alert">${WARN}<span>${esc(error)}</span></p>` : ""}
+    ${update && !updateHidden ? `<div class="note update" role="status"><span><strong>G-Rescue ${esc(update.version)} is out.</strong> ${esc(update.notes || "It has fixes and improvements.")}</span><span class="note-actions"><button class="ghost small" id="get-update">Download</button><button class="ghost small" id="hide-update" aria-label="Hide this notice">Later</button></span></div>` : ""}
+    ${error ? `<p class="note warn" role="alert">${WARN}<span>${esc(error)} <a href="#" class="report-link">Report this problem</a></span></p>` : ""}
     ${list}
   </main>
   <footer class="bar">
@@ -156,6 +161,10 @@ function render(): void {
     }),
   );
   app.querySelector("#refresh")!.addEventListener("click", refresh);
+  app.querySelector("#report")?.addEventListener("click", () => { reportProblem(); });
+  app.querySelector(".report-link")?.addEventListener("click", (e) => { e.preventDefault(); reportProblem(); });
+  app.querySelector("#get-update")?.addEventListener("click", () => { if (update) openLink(update.url); });
+  app.querySelector("#hide-update")?.addEventListener("click", () => { updateHidden = true; render(); });
   app.querySelector("#signout")?.addEventListener("click", async () => { await signOut(); account = null; render(); });
   app.querySelector("#delete")?.addEventListener("click", async () => {
     if (!confirm("Delete your G-Rescue account? Your recovered files stay on this computer. Your free 1 TB counter on this computer is kept.")) return;
@@ -201,7 +210,7 @@ function renderScan(st: ScanState): void {
   <footer class="bar">
     <p class="bar-text">${st.done ? "Your files are waiting in a safe folder on this computer." : "You can keep working. Don't remove the card."}</p>
     ${st.done
-      ? `<div class="actions"><button class="ghost" id="back">Scan another drive</button><button class="primary" id="review" ${st.total ? "" : "disabled"}>Review and recover</button></div>`
+      ? `<div class="actions">${st.error ? `<button class="ghost" id="report-scan">Report this problem</button>` : ""}<button class="ghost" id="back">Scan another drive</button><button class="primary" id="review" ${st.total ? "" : "disabled"}>Review and recover</button></div>`
       : `<button class="ghost" id="stop" ${st.stopping ? "disabled" : ""}>${st.stopping ? "Stopping…" : "Stop scan"}</button>`}
   </footer>`;
 
@@ -212,6 +221,7 @@ function renderScan(st: ScanState): void {
     await stopScan(st.id);
   });
   app.querySelector("#back")?.addEventListener("click", () => { scan = null; render(); });
+  app.querySelector("#report-scan")?.addEventListener("click", () => { reportProblem(); });
   app.querySelector("#review")?.addEventListener("click", () => {
     const theme = prefersLight.matches ? "light" : "dark";
     reviewing = true;
@@ -241,10 +251,10 @@ async function begin(drive: Drive): Promise<void> {
         st.latest = [e.file, ...st.latest].slice(0, 6);
         st.files.push(e.file);
         break;
-      case "error": st.error = e.message; break;
+      case "error": st.error = e.message; noteProblem(e.message); break;
       case "done":
         st.done = true; st.stopped = e.stopped; window.clearInterval(ticker);
-        track("scan_done", st.total, st.bytes);
+        track(st.error && !st.total ? "scan_failed" : "scan_done", st.total, st.bytes);
         st.elapsed = Math.max(st.elapsed, e.elapsed_secs);
         break;
     }
@@ -254,6 +264,8 @@ async function begin(drive: Drive): Promise<void> {
     st.id = await startScan(drive, onEvent);
   } catch (err) {
     st.error = String(err);
+    noteProblem(st.error);
+    track("scan_failed");
     st.done = true;
     window.clearInterval(ticker);
     renderScan(st);
@@ -271,6 +283,7 @@ async function refresh(): Promise<void> {
     }
   } catch (e) {
     error = `G-Rescue couldn't list the drives: ${String(e)}`;
+    noteProblem(error);
     render();
   }
 }
@@ -282,5 +295,7 @@ currentAccount().then((a) => {
   render();
   refresh();
 });
+// Once per launch: is there a newer G-Rescue?
+checkUpdate().then((u) => { if (u) { update = u; if (!scan) render(); } });
 // New cards appear by themselves: check again every few seconds.
 setInterval(() => { if (!scan && account) refresh(); }, 3000);

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /signin
+Sitemap: https://g-rescue.web.app/sitemap.xml

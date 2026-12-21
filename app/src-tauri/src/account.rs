@@ -266,7 +266,7 @@ pub fn report(app: &AppHandle, event: &str, extra: Value, time_zone: &str) {
 /// Called by the window: app opened, scan finished, files recovered.
 #[tauri::command]
 pub fn track(app: AppHandle, event: String, files: Option<u64>, bytes: Option<u64>, time_zone: String) {
-    let allowed = ["app_open", "scan_done", "recovered"];
+    let allowed = ["app_open", "scan_done", "scan_failed", "recovered"];
     if !allowed.contains(&event.as_str()) {
         return;
     }

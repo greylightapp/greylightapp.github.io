@@ -34,7 +34,7 @@ export async function deleteAccount(): Promise<void> {
 }
 
 /** Records app use for the admin website. Never blocks the app. */
-export function track(event: "app_open" | "scan_done" | "recovered", files?: number, bytes?: number): void {
+export function track(event: "app_open" | "scan_done" | "scan_failed" | "recovered", files?: number, bytes?: number): void {
   if (!inApp) return;
   call("track", { event, files: files ?? null, bytes: bytes ?? null, timeZone: tz() }).catch(() => {});
 }

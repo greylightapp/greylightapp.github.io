@@ -22,7 +22,7 @@ service cloud.firestore {
     // Usage events: anyone signed in may add their own; only the admin may read them.
     match /grescue_events/{id} {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
-        && request.resource.data.type in ['sign_in', 'app_open', 'scan_done', 'recovered'];
+        && request.resource.data.type in ['sign_in', 'app_open', 'scan_done', 'scan_failed', 'recovered'];
       allow read: if isAdmin();
     }
 

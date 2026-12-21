@@ -61,6 +61,7 @@ td.main { color: var(--text); }
 .ev { display: inline-block; font-size: 11.5px; border: 1px solid var(--line2); border-radius: 99px; padding: 1px 8px; color: var(--text2); }
 .ev.recovered { color: var(--ink); background: var(--text); border-color: var(--text); }
 .ev.scan_done { color: var(--text); border-color: #6b6b72; }
+.ev.scan_failed { color: #f0b46a; border-color: #6b5434; }
 input.q { background: var(--ink); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 10px; width: 220px; }
 .empty { color: var(--text3); padding: 24px 0; text-align: center; }
 .gate { min-height: calc(100vh - 62px); display: grid; place-items: center; text-align: center; }
@@ -137,7 +138,7 @@ const num = n => Number(n || 0);
 const fmtN = n => num(n).toLocaleString('en');
 const fmtB = b => { b = num(b); if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB'; if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB'; if (b >= 1e6) return (b / 1e6).toFixed(0) + ' MB'; return b ? (b / 1e3).toFixed(0) + ' KB' : '0'; };
 const fmtT = ms => ms ? new Date(num(ms)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
-const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', recovered: 'Recovered' };
+const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', scan_failed: 'Scan failed', recovered: 'Recovered' };
 
 let users = [], events = [], days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
 
@@ -180,14 +181,15 @@ function render() {
   const recs = ev.filter(e => e.type === 'recovered');
   $('k-users').textContent = fmtN(users.length); $('k-users-s').textContent = `${fmtN(newUsers)} signed in, ${label}`;
   $('k-active').textContent = fmtN(active.size); $('k-active-s').textContent = `people who used it, ${label}`;
-  $('k-scans').textContent = fmtN(scans.length); $('k-scans-s').textContent = `${fmtN(scans.reduce((a, e) => a + num(e.files), 0))} files found`;
+  $('k-scans').textContent = fmtN(scans.length); const failed = ev.filter(e => e.type === 'scan_failed').length;
+  $('k-scans-s').textContent = `${fmtN(scans.reduce((a, e) => a + num(e.files), 0))} files found` + (failed ? ` · ${fmtN(failed)} failed` : '');
   $('k-files').textContent = fmtN(recs.reduce((a, e) => a + num(e.files), 0)); $('k-files-s').textContent = `in ${fmtN(recs.length)} recoveries, ${label}`;
   $('k-bytes').textContent = fmtB(recs.reduce((a, e) => a + num(e.bytes), 0)); $('k-bytes-s').textContent = `${fmtB(users.reduce((a, u) => a + num(u.usedBytes), 0))} by everyone, all time`;
 
   // Activity by day
   const nDays = days && days > 1 ? days : 30, start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - nDays + 1);
   const buckets = Array.from({ length: nDays }, () => ({ o: 0, sc: 0, rc: 0 }));
-  for (const e of events) { const i = Math.floor((num(e.at) - start) / 864e5); if (i < 0 || i >= nDays) continue; if (e.type === 'scan_done') buckets[i].sc++; else if (e.type === 'recovered') buckets[i].rc++; else buckets[i].o++; }
+  for (const e of events) { const i = Math.floor((num(e.at) - start) / 864e5); if (i < 0 || i >= nDays) continue; if (e.type === 'scan_done' || e.type === 'scan_failed') buckets[i].sc++; else if (e.type === 'recovered') buckets[i].rc++; else buckets[i].o++; }
   const max = Math.max(1, ...buckets.map(b => b.o + b.sc + b.rc));
   $('bars').innerHTML = buckets.map((b, i) => { const d = new Date(start.getTime() + i * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return `<div title="${d}: ${b.o} opened, ${b.sc} scans, ${b.rc} recoveries"><i class="o" style="height:${b.o / max * 150}px"></i><i class="sc" style="height:${b.sc / max * 150}px"></i><i class="rc" style="height:${b.rc / max * 150}px"></i></div>`; }).join('');
   $('axis').innerHTML = `<span>${start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>Today</span>`;
