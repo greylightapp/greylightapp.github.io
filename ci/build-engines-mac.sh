@@ -9,6 +9,13 @@ DEST="$(cd "$1" && pwd)"
 WORK="$(mktemp -d)"
 export MACOSX_DEPLOYMENT_TARGET=11.0
 JOBS=$(sysctl -n hw.ncpu)
+# ENGINE_ARCH=arm64 builds the Apple silicon engines on an Intel Mac.
+CROSS=()
+if [ "${ENGINE_ARCH:-}" = "arm64" ] && [ "$(uname -m)" != "arm64" ]; then
+  export CC="clang -arch arm64" CXX="clang++ -arch arm64"
+  CROSS=(--host=aarch64-apple-darwin --build=x86_64-apple-darwin)
+  echo "Building engines for Apple silicon (arm64) on $(uname -m)"
+fi
 cd "$WORK"
 
 echo "== PhotoRec"
@@ -16,7 +23,7 @@ curl -fsSL -o testdisk.tar.bz2 https://www.cgsecurity.org/testdisk-7.2.tar.bz2
 tar xjf testdisk.tar.bz2
 cd testdisk-7.2
 # Only system libraries (ncurses, zlib, iconv come with every Mac).
-./configure --disable-qt --without-ntfs --without-ntfs3g --without-ewf --without-ext2fs \
+./configure ${CROSS[@]+"${CROSS[@]}"} --disable-qt --without-ntfs --without-ntfs3g --without-ewf --without-ext2fs \
   --without-reiserfs --without-jpeg --disable-dependency-tracking >/dev/null
 make -j"$JOBS" >/dev/null
 cp src/photorec "$DEST/photorec"
@@ -28,7 +35,7 @@ TSK_URL=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN:-}" https://api.gi
 curl -fsSL -o tsk.tar.gz "$TSK_URL"
 mkdir tsk && tar xzf tsk.tar.gz -C tsk --strip-components 1
 cd tsk
-./configure --disable-java --disable-shared --enable-static --without-afflib --without-libewf \
+./configure ${CROSS[@]+"${CROSS[@]}"} --disable-java --disable-shared --enable-static --without-afflib --without-libewf \
   --without-libvhdi --without-libvmdk --without-libbfio --without-libvslvm --without-libcrypto \
   --without-zlib --disable-dependency-tracking >/dev/null
 make -j"$JOBS" >/dev/null
@@ -42,3 +49,7 @@ for t in photorec fls icat; do
   file "$DEST/$t"
   otool -L "$DEST/$t" | tail -n +2
 done
+
+if [ "${ENGINE_ARCH:-}" = "arm64" ]; then
+  for t in photorec fls icat; do file "$DEST/$t" | grep -q arm64 || { echo "::error::$t is not arm64"; exit 1; }; done
+fi

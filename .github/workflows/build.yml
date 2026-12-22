@@ -18,10 +18,14 @@ jobs:
             name: windows-x64
           - os: windows-11-arm
             name: windows-arm64
-          # macos-latest Apple silicon machines are often full; macos-15 is the same chip.
-          - os: macos-15
+          # GitHub's Apple silicon machines are often full, so the Apple silicon
+          # version is built on an Intel Mac for the arm64 chip. The real-card
+          # tests run on the Intel build (same code).
+          - os: macos-15-intel
             name: mac-apple-silicon
             args: --target aarch64-apple-darwin
+            rust_targets: aarch64-apple-darwin
+            engine_arch: arm64
           - os: macos-15-intel
             name: mac-intel
             args: --target x86_64-apple-darwin
@@ -32,6 +36,8 @@ jobs:
         with:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets || '' }}
       - uses: Swatinem/rust-cache@v2
 
       - name: Pack recovery engines (Windows)
@@ -58,6 +64,7 @@ jobs:
       - name: Build recovery engines from source (Mac)
         if: runner.os == 'macOS'
         env:
+          ENGINE_ARCH: ${{ matrix.engine_arch || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: ci/build-engines-mac.sh app/src-tauri/engines
 
@@ -72,12 +79,12 @@ jobs:
         # Packing the Mac .dmg sometimes fails on a busy disk image; one retry fixes it.
         run: npx tauri build ${{ matrix.args }} || (sleep 15 && npx tauri build ${{ matrix.args }})
       - name: Test the built app recovers files (Mac)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.engine_arch != 'arm64'
         run: |
           app=$(find target -path "*release/bundle/macos/G-Rescue.app" -type d | head -1)
           python3 tests/robot/installed_app_test.py "$app/Contents/MacOS/g-rescue" "$app/Contents/Resources/engines"
       - name: Test a formatted card through a real Mac device (Mac)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.engine_arch != 'arm64'
         run: |
           python3 -m pip install --quiet --user --break-system-packages pillow || python3 -m pip install --quiet --user pillow
           app=$(find target -path "*release/bundle/macos/G-Rescue.app" -type d | head -1)
