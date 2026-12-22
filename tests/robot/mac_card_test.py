@@ -65,6 +65,11 @@ def main():
         # What the camera's Format does: a new, empty file system on the same card.
         sh("diskutil", "eraseVolume", "ExFAT", "CARD", part)
         print(sh("diskutil", "list", disk))
+        # Which photos are still physically on the card after the format?
+        # Ones the format itself overwrote can't come back with any tool.
+        raw = subprocess.run(["sudo", "cat", disk.replace("/dev/disk", "/dev/rdisk")], check=True, capture_output=True).stdout
+        surviving = {n for n in manifest if raw.find(open(os.path.join(samples, n), "rb").read()) != -1}
+        print(f"still on the card after formatting: {sorted(surviving)}; overwritten by the format: {sorted(set(manifest) - surviving)}")
 
         work = os.path.join(tmp, "work")
         os.makedirs(work)
@@ -91,7 +96,7 @@ def main():
         found = [e["file"] for e in events if e["type"] == "found"]
         got = {sha(f["path"]) for f in found}
         missing = [n for n, m in manifest.items() if m["sha256"] not in got]
-        photos_missing = [n for n in missing if n.lower().endswith((".jpg", ".jpeg"))]
+        photos_missing = [n for n in missing if n in surviving]
         print(f"found {len(found)} files; missing {missing or 'none'}")
         if os.path.exists(os.path.join(work, "deep", "engine.txt")):
             print("engine said:", open(os.path.join(work, "deep", "engine.txt"), errors="replace").read()[-600:])
@@ -99,9 +104,10 @@ def main():
         mounted = "CARD" in sh("diskutil", "list", disk)
         extra = len(found) - (len(manifest) - len(missing))
         print(f"other files found: {extra}")
-        ok = r.returncode == 0 and not errors and not photos_missing and mounted and extra < 50
+        print(f"missing although still on the card: {photos_missing or 'none'}")
+        ok = r.returncode == 0 and not errors and not photos_missing and mounted and extra < 50 and len(surviving) >= len(manifest) // 2
         tag = "::notice::" if ok else "::error::"
-        print(f"{tag}formatted exFAT card on a real Mac device: recovered {len(manifest) - len(missing)}/{len(manifest)} files, errors {errors or 'none'}, card mounted again: {mounted}")
+        print(f"{tag}formatted exFAT card on a real Mac device: recovered {len(manifest) - len(missing)}/{len(manifest)} files ({len(surviving)} were still on the card), errors {errors or 'none'}, card mounted again: {mounted}")
         sys.exit(0 if ok else 1)
     finally:
         subprocess.run(["hdiutil", "detach", "-force", disk])
