@@ -18,8 +18,8 @@ jobs:
             name: windows-x64
           - os: windows-11-arm
             name: windows-arm64
-          # macos-latest Apple silicon machines are often full; macos-14 is the same chip.
-          - os: macos-14
+          # macos-latest Apple silicon machines are often full; macos-15 is the same chip.
+          - os: macos-15
             name: mac-apple-silicon
             args: --target aarch64-apple-darwin
           - os: macos-15-intel
@@ -68,7 +68,9 @@ jobs:
         run: npm ci
       - name: Build installer
         working-directory: app
-        run: npx tauri build ${{ matrix.args }}
+        shell: bash
+        # Packing the Mac .dmg sometimes fails on a busy disk image; one retry fixes it.
+        run: npx tauri build ${{ matrix.args }} || (sleep 15 && npx tauri build ${{ matrix.args }})
       - name: Test the built app recovers files (Mac)
         if: runner.os == 'macOS'
         run: |
