@@ -327,7 +327,18 @@ fn engine_problem(ddir: &Path, exit: Option<std::process::ExitStatus>) -> Option
     let said: String = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let log = fs::read_to_string(ddir.join("photorec.log")).unwrap_or_default();
     let ok = exit.map(|e| e.success()).unwrap_or(false);
+    // PhotoRec says "exited normally" even when it had to stop early, for
+    // example when it couldn't save a file; its log tells the truth.
+    let stopped_early = log.lines().find(|l| l.contains("Cannot create file") || l.contains("has been stopped") || l.contains("No space left"));
+    if let Some(line) = stopped_early {
+        return Some(format!("the deep scan had to stop: {}", line.trim()));
+    }
     if ok && !log.is_empty() {
+        // It must have started reading the card ("Pass 1 ..."); an option
+        // it didn't understand makes it quit before searching.
+        if !log.contains("Pass ") {
+            return Some("the deep scan engine quit before it started searching".into());
+        }
         return None;
     }
     let mut why = if said.is_empty() { "the deep scan engine stopped before it could read the card".to_string() } else { said };
@@ -362,12 +373,28 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, Sc
         .env("TERM", "xterm-256color")
         .args(["/log", "/d"])
         .arg(&recup)
-        .args(["/cmd", source, "partition_none,fileopt,everything,enable,search"])
+        .args(["/cmd", source, &photorec_command()])
         .stdin(Stdio::null())
         .stdout(Stdio::from(said))
         .stderr(Stdio::from(said2))
         .spawn()
         .map_err(|e| ScanError::Start("PhotoRec", e))
+}
+
+/// The file types creatives lose, by PhotoRec's own names. Searching for
+/// every type PhotoRec knows floods the results with junk (mail and log
+/// fragments) and, worse, a false match inside a photo cuts that photo short.
+/// tif covers TIFF-based RAW (CR2, NEF, ARW, DNG, PEF, SR2); mov covers
+/// MP4, MOV, CR3 and HEIC; riff covers AVI and WAV; zip covers DOCX/XLSX.
+pub const DEEP_SCAN_TYPES: [&str; 36] = [
+    "jpg", "png", "gif", "bmp", "tif", "crw", "raf", "orf", "rw2", "mrw", "raw", "ari", "psd", "psb", "indd", "pdf", "ps",
+    "dpx", "afdesign", "mov", "mpg", "m2ts", "ts", "mxf", "mkv", "riff", "flv", "dv", "mlv", "mp3", "flac", "ogg", "aif", "caf",
+    "asf", "zip",
+];
+
+pub fn photorec_command() -> String {
+    let types: Vec<String> = DEEP_SCAN_TYPES.iter().map(|t| format!("{t},enable")).collect();
+    format!("partition_none,fileopt,everything,disable,{},search", types.join(","))
 }
 
 /// Files that appeared in the deep scan's folders since the last look.
@@ -462,6 +489,17 @@ mod tests {
         fs::write(dir.join("photorec.log"), "Pass 1 - Reading sector\nElapsed time 0h01m\n").unwrap();
         let ok = std::process::Command::new("true").status().unwrap();
         assert!(engine_problem(&dir, Some(ok)).is_none());
+        // ... but not one that stopped early and still "exited normally".
+        fs::write(dir.join("photorec.log"), "Pass 1\nCannot create file /x/recup.1/f1.jpg: No space left on device\nPhotoRec has been stopped\nPhotoRec exited normally.\n").unwrap();
+        assert!(engine_problem(&dir, Some(ok)).unwrap().contains("Cannot create file"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deep_scan_looks_for_creative_types_only() {
+        let c = photorec_command();
+        assert!(c.starts_with("partition_none,fileopt,everything,disable,jpg,enable,"));
+        assert!(c.ends_with(",search"));
+        assert!(!c.contains("dovecot") && !c.contains("txt"));
     }
 }

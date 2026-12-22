@@ -97,7 +97,9 @@ def main():
             print("engine said:", open(os.path.join(work, "deep", "engine.txt"), errors="replace").read()[-600:])
         # The card must be back on the desktop afterwards.
         mounted = "CARD" in sh("diskutil", "list", disk)
-        ok = r.returncode == 0 and not errors and not photos_missing and mounted
+        extra = len(found) - (len(manifest) - len(missing))
+        print(f"other files found: {extra}")
+        ok = r.returncode == 0 and not errors and not photos_missing and mounted and extra < 50
         tag = "::notice::" if ok else "::error::"
         print(f"{tag}formatted exFAT card on a real Mac device: recovered {len(manifest) - len(missing)}/{len(manifest)} files, errors {errors or 'none'}, card mounted again: {mounted}")
         sys.exit(0 if ok else 1)
