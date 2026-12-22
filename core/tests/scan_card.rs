@@ -17,7 +17,7 @@ fn sh(cmd: &str, args: &[&str]) {
 
 #[test]
 fn recovers_deleted_and_formatted_card() {
-    let tools = ["mkfs.vfat", "mcopy", "mdel", "photorec", "fls", "icat", "python3"];
+    let tools = ["mkfs.vfat", "mcopy", "mdel", "mmd", "photorec", "fls", "icat", "python3"];
     if tools.iter().any(|t| which(t).is_none()) {
         eprintln!("skipped: card tools or engines not installed");
         return;
@@ -38,12 +38,14 @@ fn recovers_deleted_and_formatted_card() {
         let img_s = img.to_str().unwrap();
         sh("truncate", &["-s", "96M", img_s]);
         sh("mkfs.vfat", &["-F", "32", img_s]);
+        // Photos sit in a folder, as on a camera card.
+        sh("mmd", &["-i", img_s, "::/DCIM"]);
         let mut args = vec!["-i", img_s];
         let files: Vec<String> = manifest.as_object().unwrap().keys().map(|k| samples.join(k).to_string_lossy().to_string()).collect();
         args.extend(files.iter().map(|s| s.as_str()));
-        args.push("::/");
+        args.push("::/DCIM/");
         sh("mcopy", &args);
-        if lose == "delete" { sh("mdel", &["-i", img_s, "::/*"]) } else { sh("mkfs.vfat", &["-F", "32", img_s]) }
+        if lose == "delete" { sh("mdel", &["-i", img_s, "::/DCIM/*"]) } else { sh("mkfs.vfat", &["-F", "32", img_s]) }
 
         let work = tmp.join(format!("work-{lose}"));
         let mut events = vec![];
@@ -63,6 +65,11 @@ fn recovers_deleted_and_formatted_card() {
         let missing: Vec<_> = wanted.iter().filter(|h| !got.contains(*h)).collect();
         assert!(missing.is_empty(), "{lose}: {} of {} files not recovered intact", missing.len(), wanted.len());
         assert!(matches!(events.last(), Some(ScanEvent::Done { stopped: false, .. })));
+        if lose == "delete" {
+            // Deleted files inside a folder come back with their names.
+            let named = events.iter().filter(|e| matches!(e, ScanEvent::Found { file } if file.source == Source::QuickScan && file.name.to_ascii_uppercase().ends_with(".JPG"))).count();
+            assert!(named > 0, "quick scan found no named files in DCIM");
+        }
     }
     let _ = std::fs::remove_dir_all(&tmp);
 }

@@ -326,9 +326,13 @@ function renderAccess(a: { drive: Drive; blocked: boolean }): void {
   window.clearInterval(accessPoll);
   if (!a.blocked) {
     // The moment the switch is on, carry on by itself.
+    let checking = false;
     accessPoll = window.setInterval(async () => {
       if (access !== a) return window.clearInterval(accessPoll);
-      if (await hasDiskAccess()) {
+      if (checking) return;
+      checking = true;
+      const ok = await hasDiskAccess().finally(() => { checking = false; });
+      if (ok && access === a) {
         window.clearInterval(accessPoll);
         access = null;
         begin(a.drive);
@@ -338,7 +342,16 @@ function renderAccess(a: { drive: Drive; blocked: boolean }): void {
 }
 
 let ticker: number | undefined;
+let starting = false;
 async function begin(drive: Drive, skipCheck = false): Promise<void> {
+  // One scan at a time: a second press, or the setup screen noticing the
+  // setting while a scan is starting, must not start the same card twice.
+  if (starting || (scan && !scan.done)) return;
+  starting = true;
+  try { await beginScan(drive, skipCheck); } finally { starting = false; }
+}
+
+async function beginScan(drive: Drive, skipCheck: boolean): Promise<void> {
   accessOnNote = false;
   if (isMac && !skipCheck && !(await hasDiskAccess())) {
     access = { drive, blocked: false };

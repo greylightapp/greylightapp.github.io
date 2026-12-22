@@ -149,10 +149,28 @@ fn quick_sources(drive: &Drive) -> Vec<QuickSource> {
     out
 }
 
+/// Cards being scanned right now: one scan per card at a time.
+static SCANNING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct ScanSlot(String);
+impl Drop for ScanSlot {
+    fn drop(&mut self) {
+        SCANNING.lock().unwrap().retain(|d| d != &self.0);
+    }
+}
+
 /// Starts a scan of one drive and streams its events to the window.
 /// Returns the working folder, which identifies the scan.
 #[tauri::command]
 async fn start_scan(app: AppHandle, drive: Drive, on_event: Channel<ScanEvent>) -> Result<String, String> {
+    {
+        let mut busy = SCANNING.lock().unwrap();
+        if busy.contains(&drive.device_path) {
+            return Err("This card is already being scanned.".into());
+        }
+        busy.push(drive.device_path.clone());
+    }
+    let slot = ScanSlot(drive.device_path.clone());
     let photorec = engine(&app, &["photorec_win.exe", "photorec"]).ok_or("The deep scan engine is missing from this copy of G-Rescue. Please reinstall it.")?;
     let fls = engine(&app, &["fls.exe", "fls"]);
     let icat = engine(&app, &["icat.exe", "icat"]);
@@ -184,6 +202,7 @@ async fn start_scan(app: AppHandle, drive: Drive, on_event: Channel<ScanEvent>) 
 
     let dir = work_dir.clone();
     std::thread::spawn(move || {
+        let _slot = slot; // the card is free again when this scan ends
         let mut tail = EventTail::new(&dir);
         let mut quiet = 0u32;
         loop {

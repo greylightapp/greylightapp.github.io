@@ -196,8 +196,11 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         fs::create_dir_all(&qdir).map_err(ScanError::WorkFolder)?;
         let whole = [QuickSource { path: req.source.to_string(), offset_sectors: 0 }];
         let sources = if req.quick_sources.is_empty() { &whole[..] } else { req.quick_sources };
+        // Finding names is a bonus: after a format there are none, and the deep
+        // scan finds the files anyway. So it never gets more than a few minutes.
+        let deadline = Instant::now() + QUICK_SCAN_LIMIT;
         for (n, src) in sources.iter().enumerate() {
-            for entry in list_deleted(fls, src).unwrap_or_default() {
+            for entry in list_deleted(fls, src, stop, deadline) {
                 if stop.is_stopped() {
                     break;
                 }
@@ -290,9 +293,92 @@ fn offset_args(src: &QuickSource) -> Vec<String> {
     if src.offset_sectors > 0 { vec!["-o".into(), src.offset_sectors.to_string()] } else { vec![] }
 }
 
-fn list_deleted(fls: &Path, src: &QuickSource) -> std::io::Result<Vec<Deleted>> {
-    let out = hidden(Command::new(fls)).args(["-r", "-d", "-p"]).args(offset_args(src)).arg(&src.path).stderr(Stdio::null()).output()?;
-    Ok(parse_fls(&String::from_utf8_lossy(&out.stdout)))
+/// How long the quick scan may look for deleted names on one card.
+pub const QUICK_SCAN_LIMIT: Duration = Duration::from_secs(150);
+
+/// Runs a command and returns what it printed, or None if it was stopped or ran out of time.
+fn run_capped(mut cmd: Command, stop: &StopFlag, deadline: Instant) -> Option<String> {
+    use std::io::Read;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.read_to_end(&mut buf);
+        buf
+    });
+    loop {
+        if child.try_wait().ok().flatten().is_some() {
+            break;
+        }
+        if stop.is_stopped() || Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    reader.join().ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Lists deleted files folder by folder. `fls -r` would also list
+/// "$OrphanFiles", which on FAT and exFAT means reading every corner of the
+/// card in tiny pieces: hours on a big card. Orphans are left to the deep scan.
+fn list_deleted(fls: &Path, src: &QuickSource, stop: &StopFlag, deadline: Instant) -> Vec<Deleted> {
+    let mut found = vec![];
+    let mut queue: std::collections::VecDeque<(Option<String>, String)> = std::collections::VecDeque::from([(None, String::new())]);
+    let mut visited = 0usize;
+    while let Some((dir, prefix)) = queue.pop_front() {
+        visited += 1;
+        if visited > 20_000 {
+            break;
+        }
+        let mut cmd = hidden(Command::new(fls));
+        cmd.args(offset_args(src)).arg(&src.path);
+        if let Some(d) = &dir {
+            cmd.arg(d);
+        }
+        let Some(text) = run_capped(cmd, stop, deadline) else { break };
+        for e in parse_fls_entries(&text) {
+            let path = if prefix.is_empty() { e.name.clone() } else { format!("{prefix}/{}", e.name) };
+            if e.is_dir {
+                if !e.name.starts_with('$') && e.name != "." && e.name != ".." && !e.realloc {
+                    queue.push_back((Some(e.inode.clone()), path));
+                }
+            } else if e.deleted && !e.realloc {
+                found.push(Deleted { inode: e.inode, name: path });
+            }
+        }
+    }
+    found
+}
+
+pub(crate) struct Entry {
+    pub(crate) inode: String,
+    pub(crate) name: String,
+    pub(crate) is_dir: bool,
+    pub(crate) deleted: bool,
+    pub(crate) realloc: bool,
+}
+
+/// One folder's listing from `fls` (no -r): "r/r * 37:\tIMG.JPG", "d/d 12:\tDCIM".
+pub(crate) fn parse_fls_entries(text: &str) -> Vec<Entry> {
+    text.lines()
+        .filter_map(|l| {
+            let (meta, name) = l.split_once(':')?;
+            let name = name.trim().to_string();
+            let kind = meta.split_whitespace().next()?;
+            let is_dir = kind.ends_with("/d");
+            let is_file = kind.ends_with("/r") || kind.ends_with("/-");
+            if name.is_empty() || !(is_dir || is_file) {
+                return None;
+            }
+            let deleted = meta.split_whitespace().any(|t| t == "*");
+            let realloc = meta.contains("realloc");
+            let inode = meta.split_whitespace().last()?.split('(').next()?.to_string();
+            Some(Entry { inode, name, is_dir, deleted, realloc })
+        })
+        .collect()
 }
 
 /// Deleted files from `fls -r -d -p`. Entries whose space is already reused
@@ -459,6 +545,32 @@ fn hidden(mut cmd: Command) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_one_folder_from_fls() {
+        let out = "d/d 4:\tDCIM\nr/r * 37:\tDSC01042.JPG\nr/r 38:\tDSC01043.JPG\nr/r * 52(realloc):\told.ARW\nd/d * 12:\tOLD\nV/V 999:\t$OrphanFiles\n";
+        let e = parse_fls_entries(out);
+        assert_eq!(e.len(), 5); // the orphan folder is not a d/d entry
+        assert!(e[0].is_dir && !e[0].deleted && e[0].inode == "4");
+        assert!(e[1].deleted && !e[1].realloc && e[1].inode == "37");
+        assert!(!e[2].deleted);
+        assert!(e[3].realloc && e[3].inode == "52");
+        assert!(e[4].is_dir && e[4].deleted);
+    }
+
+    #[test]
+    fn a_slow_engine_is_cut_off() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("30");
+        let t = Instant::now();
+        assert!(run_capped(cmd, &StopFlag::default(), Instant::now() + Duration::from_millis(500)).is_none());
+        assert!(t.elapsed() < Duration::from_secs(5));
+        let stop = StopFlag::default();
+        stop.stop();
+        let mut cmd = Command::new("sleep");
+        cmd.arg("30");
+        assert!(run_capped(cmd, &stop, Instant::now() + Duration::from_secs(60)).is_none());
+    }
 
     #[test]
     fn reads_deleted_entries_from_fls() {

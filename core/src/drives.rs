@@ -414,7 +414,9 @@ pub mod macos {
             file_system: fs_name(text(info, "FilesystemType").as_deref(), &p.content),
             mount_point: p.mount.clone().or_else(|| text(info, "MountPoint")),
             size_bytes: p.size,
-            device_path: Some(format!("/dev/r{}", p.id)),
+            // The buffered device: the quick scan reads in tiny pieces, which the
+            // raw /dev/rdisk device serves very slowly. The deep scan uses rdisk.
+            device_path: Some(format!("/dev/{}", p.id)),
             offset_bytes: Some(0),
         })
     }
@@ -579,7 +581,7 @@ mod tests {
         assert_eq!(v.file_system.as_deref(), Some("exFAT"));
         assert_eq!(v.label.as_deref(), Some("Untitled"));
         assert_eq!(v.mount_point.as_deref(), Some("/Volumes/Untitled"));
-        assert_eq!(v.device_path.as_deref(), Some("/dev/rdisk4s1"));
+        assert_eq!(v.device_path.as_deref(), Some("/dev/disk4s1"));
         // A card formatted without a partition table.
         assert_eq!(disks[2].parts.len(), 1);
         assert_eq!(disks[2].parts[0].id, "disk5");

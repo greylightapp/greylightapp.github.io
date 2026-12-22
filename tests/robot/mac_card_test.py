@@ -82,7 +82,7 @@ def main():
             "icat": os.path.join(engines, "icat"),
             "owner_uid": int(os.environ.get("SUDO_UID", os.getuid())),
             "owner_gid": int(os.environ.get("SUDO_GID", os.getgid())),
-            "quick_sources": [{"path": part.replace("/dev/disk", "/dev/rdisk"), "offset_sectors": 0}],
+            "quick_sources": [{"path": part, "offset_sectors": 0}],
             "unmount": disk,
         }
         jp = os.path.join(work, "job.json")
