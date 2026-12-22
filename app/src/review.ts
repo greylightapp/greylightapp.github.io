@@ -59,7 +59,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
   const selected = new Set(ctx.files.map((_, i) => i));
   let filter: Group | "all" = "all";
   let shown = PAGE;
-  let destination = inApp ? await call<string>("default_destination", { label: localStamp() }) : `~/Pictures/G-Rescue/Recovered ${localStamp()}`;
+  let destination = inApp ? await call<string>("default_destination", { label: localStamp() }) : `~/Downloads/G-Rescue Recovery/Recovered ${localStamp()}`;
   let used = 0;
   if (inApp) {
     try { used = (await call<{ used_bytes: number }>("usage", {})).used_bytes; } catch { /* first run */ }

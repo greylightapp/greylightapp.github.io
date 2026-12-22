@@ -49,11 +49,28 @@ fn engine(app: &AppHandle, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-/// A fresh working folder for found files, in the user's Pictures folder.
+/// Everything G-Rescue saves lives in one folder people can find:
+/// Downloads › G-Rescue Recovery, on Mac and Windows alike.
+pub const RECOVERY_FOLDER: &str = "G-Rescue Recovery";
+
+fn recovery_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app.path().download_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    Ok(base.join(RECOVERY_FOLDER))
+}
+
+/// A fresh working folder for found files: a hidden ".scans" folder inside
+/// G-Rescue Recovery. Files the user keeps move out of it, the rest are deleted.
 fn new_work_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().picture_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    let scans = recovery_root(app)?.join(".scans");
+    let _ = std::fs::create_dir_all(&scans);
+    #[cfg(target_os = "windows")]
+    {
+        // Windows doesn't hide dot-folders by itself.
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("attrib").arg("+h").arg(&scans).creation_flags(0x0800_0000).status();
+    }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    Ok(base.join("G-Rescue").join(".scans").join(format!("scan-{stamp}")))
+    Ok(scans.join(format!("scan-{stamp}")))
 }
 
 /// Starts the runner with administrator rights. The system shows its own
@@ -256,13 +273,13 @@ fn usage(app: AppHandle) -> Result<UsageInfo, String> {
     Ok(UsageInfo { used_bytes: u.used_bytes, limit_bytes: FREE_LIMIT_BYTES })
 }
 
-/// Where recovered files go unless the user picks another folder.
+/// Where recovered files go unless the user picks another folder:
+/// Downloads › G-Rescue Recovery › Recovered <date and time>.
 /// The window sends the date and time as the person's computer shows them.
 #[tauri::command]
 fn default_destination(app: AppHandle, label: String) -> Result<String, String> {
-    let base = app.path().picture_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
     let safe: String = label.chars().map(|c| if c.is_alphanumeric() || " -.".contains(c) { c } else { '-' }).collect();
-    Ok(base.join("G-Rescue").join(format!("Recovered {safe}")).to_string_lossy().to_string())
+    Ok(recovery_root(&app)?.join(format!("Recovered {safe}")).to_string_lossy().to_string())
 }
 
 /// Moves the chosen files to the destination, sorted by type.

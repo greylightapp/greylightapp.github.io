@@ -25,9 +25,9 @@ export interface Drive {
 
 const SAMPLE: Drive[] = [
   {
-    device_path: "/dev/rdisk4", name: "MRW-G2", size_bytes: 480_113_590_272, kind: "sd_card",
+    device_path: "/dev/rdisk4", name: "SanDisk Extreme PRO", size_bytes: 128_043_712_512, kind: "sd_card",
     bus: "USB", removable: true, is_system: false,
-    volumes: [{ label: "Untitled", file_system: "exFAT", mount_point: "/Volumes/Untitled", size_bytes: 480_103_981_056 }],
+    volumes: [{ label: "EOS_DIGITAL", file_system: "exFAT", mount_point: "/Volumes/EOS_DIGITAL", size_bytes: 128_000_000_000 }],
   },
   {
     device_path: "/dev/disk5", name: "Samsung T7", size_bytes: 1_000_204_886_016, kind: "external_drive",
