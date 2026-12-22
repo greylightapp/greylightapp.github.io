@@ -30,12 +30,26 @@ def sha(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def make_photos(out, count):
+    """Camera-like JPEG photos with random content, so each is unique."""
+    import random
+    from PIL import Image
+    os.makedirs(out)
+    manifest = {}
+    for i in range(count):
+        w, h = random.choice([(1600, 1067), (1200, 1600), (2000, 1333)])
+        img = Image.effect_noise((w // 8, h // 8), 60 + i * 5).convert("RGB").resize((w, h))
+        name = f"DSC0{1040 + i}.JPG"
+        img.save(os.path.join(out, name), quality=92)
+        manifest[name] = {"sha256": sha(os.path.join(out, name))}
+    return manifest
+
+
 def main():
     app, engines = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     tmp = tempfile.mkdtemp(prefix="grescue-mac-card-")
     samples = os.path.join(tmp, "samples")
-    subprocess.run([sys.executable, os.path.join(HERE, "make_samples.py"), samples, "--count", "6"], check=True)
-    manifest = json.load(open(os.path.join(samples, "manifest.json")))
+    manifest = make_photos(samples, 8)
 
     img = os.path.join(tmp, "card.dmg")
     sh("hdiutil", "create", "-size", "300m", "-layout", "MBRSPUD", "-fs", "ExFAT", "-volname", "CARD", img)
