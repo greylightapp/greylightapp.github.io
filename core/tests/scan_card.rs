@@ -47,7 +47,7 @@ fn recovers_deleted_and_formatted_card() {
 
         let work = tmp.join(format!("work-{lose}"));
         let mut events = vec![];
-        run_scan(&ScanRequest { source: img_s, source_mounts: &[], work_dir: &work, engines: &engines }, &StopFlag::default(), |e| events.push(e)).unwrap();
+        run_scan(&ScanRequest { source: img_s, source_mounts: &[], quick_sources: &[], work_dir: &work, engines: &engines }, &StopFlag::default(), |e| events.push(e)).unwrap();
 
         let mut got = std::collections::HashSet::new();
         for e in &events {

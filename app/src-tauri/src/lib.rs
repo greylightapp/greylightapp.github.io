@@ -5,7 +5,7 @@ mod update;
 
 use grescue_core::recover::{discard_scan as core_discard, recover, RecoverReport};
 use grescue_core::runner::{request_stop, write_job, EventTail, ScanJob};
-use grescue_core::scan::{FoundFile, ScanEvent};
+use grescue_core::scan::{FoundFile, QuickSource, ScanEvent};
 use grescue_core::usage::{Usage, FREE_LIMIT_BYTES};
 use grescue_core::{list_drives as core_list_drives, Drive};
 use std::path::{Path, PathBuf};
@@ -104,10 +104,55 @@ fn start_runner(job_path: &Path) -> Result<(), String> {
     Err("This system isn't supported yet.".into())
 }
 
+/// Whether macOS lets G-Rescue read whole cards. Reading a card byte by byte
+/// needs "Full Disk Access" for G-Rescue in Privacy & Security; without it
+/// macOS quietly blocks the scan. Other systems need nothing extra.
+#[tauri::command]
+fn disk_access() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        // A file only apps with Full Disk Access can open.
+        for p in ["/Library/Application Support/com.apple.TCC/TCC.db", "/Library/Preferences/com.apple.TimeMachine.plist"] {
+            match std::fs::File::open(p) {
+                Ok(_) => return true,
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return false,
+                Err(_) => continue,
+            }
+        }
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Opens Privacy & Security at the Full Disk Access list.
+#[tauri::command]
+fn open_disk_access_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The file systems on a drive, for the quick scan.
+fn quick_sources(drive: &Drive) -> Vec<QuickSource> {
+    let mut out = vec![];
+    for v in &drive.volumes {
+        if let Some(p) = &v.device_path {
+            out.push(QuickSource { path: p.clone(), offset_sectors: 0 });
+        } else if let Some(off) = v.offset_bytes {
+            out.push(QuickSource { path: drive.device_path.clone(), offset_sectors: off / 512 });
+        }
+    }
+    out.dedup();
+    out
+}
+
 /// Starts a scan of one drive and streams its events to the window.
 /// Returns the working folder, which identifies the scan.
 #[tauri::command]
-async fn start_scan(app: AppHandle, device_path: String, mounts: Vec<String>, on_event: Channel<ScanEvent>) -> Result<String, String> {
+async fn start_scan(app: AppHandle, drive: Drive, on_event: Channel<ScanEvent>) -> Result<String, String> {
     let photorec = engine(&app, &["photorec_win.exe", "photorec"]).ok_or("The deep scan engine is missing from this copy of G-Rescue. Please reinstall it.")?;
     let fls = engine(&app, &["fls.exe", "fls"]);
     let icat = engine(&app, &["icat.exe", "icat"]);
@@ -118,7 +163,21 @@ async fn start_scan(app: AppHandle, device_path: String, mounts: Vec<String>, on
     #[cfg(not(unix))]
     let (owner_uid, owner_gid) = (None, None);
 
-    let job = ScanJob { source: device_path, source_mounts: mounts, work_dir: work_dir.clone(), photorec, fls, icat, owner_uid, owner_gid };
+    let mounts: Vec<String> = drive.volumes.iter().filter_map(|v| v.mount_point.clone()).collect();
+    // The computer's own drive stays mounted; any other card is taken off the desktop while it's read.
+    let unmount = (cfg!(target_os = "macos") && !drive.is_system).then(|| drive.device_path.replacen("/dev/rdisk", "/dev/disk", 1));
+    let job = ScanJob {
+        source: drive.device_path.clone(),
+        source_mounts: mounts,
+        work_dir: work_dir.clone(),
+        photorec,
+        fls,
+        icat,
+        owner_uid,
+        owner_gid,
+        quick_sources: quick_sources(&drive),
+        unmount,
+    };
     let job_path = write_job(&job).map_err(|e| format!("Couldn't prepare the scan folder: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || start_runner(&job_path)).await.map_err(|e| e.to_string())??;
@@ -133,7 +192,7 @@ async fn start_scan(app: AppHandle, device_path: String, mounts: Vec<String>, on
                 quiet += 1;
                 // No sign of the runner for 30 s at the start: it never began.
                 if quiet == 100 && !dir.join(grescue_core::runner::EVENTS_FILE).exists() {
-                    let _ = on_event.send(ScanEvent::Error { message: "The scan didn't start. Please try again.".into() });
+                    let _ = on_event.send(ScanEvent::error("The scan didn't start. Please try again.", Some("not_started")));
                     let _ = on_event.send(ScanEvent::Done { files_found: 0, elapsed_secs: 0, stopped: false });
                     break;
                 }
@@ -231,7 +290,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, update::check_update, list_drives, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
+        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, update::check_update, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }

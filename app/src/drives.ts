@@ -8,6 +8,8 @@ export interface Volume {
   file_system: string | null;
   mount_point: string | null;
   size_bytes: number;
+  device_path?: string | null;
+  offset_bytes?: number | null;
 }
 
 export interface Drive {
@@ -23,9 +25,9 @@ export interface Drive {
 
 const SAMPLE: Drive[] = [
   {
-    device_path: "/dev/disk4", name: "SanDisk Extreme PRO", size_bytes: 128_043_712_512, kind: "sd_card",
+    device_path: "/dev/rdisk4", name: "MRW-G2", size_bytes: 480_113_590_272, kind: "sd_card",
     bus: "USB", removable: true, is_system: false,
-    volumes: [{ label: "EOS_DIGITAL", file_system: "exFAT", mount_point: "/Volumes/EOS_DIGITAL", size_bytes: 128_000_000_000 }],
+    volumes: [{ label: "Untitled", file_system: "exFAT", mount_point: "/Volumes/Untitled", size_bytes: 480_103_981_056 }],
   },
   {
     device_path: "/dev/disk5", name: "Samsung T7", size_bytes: 1_000_204_886_016, kind: "external_drive",
@@ -51,8 +53,8 @@ export async function listDrives(): Promise<Drive[]> {
   return invoke<Drive[]>("list_drives");
 }
 
-export function formatSize(bytes: number): string {
-  if (bytes <= 0) return "Unknown size";
+export function formatSize(bytes: number, zero = "Unknown size"): string {
+  if (bytes <= 0) return zero;
   const units = ["bytes", "KB", "MB", "GB", "TB"];
   let i = 0;
   let v = bytes;

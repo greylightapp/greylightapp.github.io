@@ -11,7 +11,7 @@
 //! shows progress. To stop, the window creates a `STOP` file; the runner sees
 //! it within a fraction of a second and ends the engines.
 
-use crate::scan::{run_scan, Engines, ScanEvent, ScanRequest, StopFlag};
+use crate::scan::{run_scan, Engines, QuickSource, ScanEvent, ScanRequest, StopFlag};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
@@ -34,6 +34,14 @@ pub struct ScanJob {
     /// to this user when it finishes, so the app can move and delete them.
     pub owner_uid: Option<u32>,
     pub owner_gid: Option<u32>,
+    /// File systems on the card for the quick scan (each partition).
+    #[serde(default)]
+    pub quick_sources: Vec<QuickSource>,
+    /// Mac: the whole disk to unmount while scanning (e.g. `/dev/disk4`), so
+    /// the system can't write to the card (Spotlight, Trash, thumbnails) while
+    /// its lost files are being read. It is mounted again afterwards.
+    #[serde(default)]
+    pub unmount: Option<String>,
 }
 
 /// Writes the job into its working folder and returns the job file's path.
@@ -83,21 +91,43 @@ pub fn run_job_file(job_path: &Path) -> i32 {
     };
 
     let engines = Engines { photorec: job.photorec.clone(), fls: job.fls.clone(), icat: job.icat.clone() };
-    let req = ScanRequest { source: &job.source, source_mounts: &job.source_mounts, work_dir: &job.work_dir, engines: &engines };
+    let unmounted = job.unmount.as_deref().map(unmount).unwrap_or(false);
+    let req = ScanRequest { source: &job.source, source_mounts: &job.source_mounts, quick_sources: &job.quick_sources, work_dir: &job.work_dir, engines: &engines };
     let code = match run_scan(&req, &stop, |e| write(&e)) {
         Ok(()) => 0,
         Err(e) => {
-            write(&ScanEvent::Error { message: e.to_string() });
+            write(&ScanEvent::error(e.to_string(), e.code()));
             write(&ScanEvent::Done { files_found: 0, elapsed_secs: 0, stopped: false });
             4
         }
     };
+    if unmounted {
+        if let Some(disk) = job.unmount.as_deref() {
+            mount(disk);
+        }
+    }
     hand_back(&job);
     stop.stop();
     let _ = fs::write(job.work_dir.join(STOP_FILE), b"done"); // also ends the watcher
     let _ = watcher.join();
     code
 }
+
+/// Takes the card's volumes off the desktop without changing anything on it.
+#[cfg(target_os = "macos")]
+fn unmount(disk: &str) -> bool {
+    std::process::Command::new("/usr/sbin/diskutil").args(["unmountDisk", disk]).output().map(|o| o.status.success()).unwrap_or(false)
+}
+#[cfg(target_os = "macos")]
+fn mount(disk: &str) {
+    let _ = std::process::Command::new("/usr/sbin/diskutil").args(["mountDisk", disk]).output();
+}
+#[cfg(not(target_os = "macos"))]
+fn unmount(_disk: &str) -> bool {
+    false
+}
+#[cfg(not(target_os = "macos"))]
+fn mount(_disk: &str) {}
 
 #[cfg(unix)]
 fn hand_back(job: &ScanJob) {

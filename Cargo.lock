@@ -1048,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "g-rescue"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "grescue-core",
  "libc",
@@ -1286,8 +1286,9 @@ dependencies = [
 
 [[package]]
 name = "grescue-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
+ "plist",
  "serde",
  "serde_json",
  "thiserror 1.0.69",

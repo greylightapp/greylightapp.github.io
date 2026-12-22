@@ -78,13 +78,40 @@ pub enum ScanEvent {
     Found { file: FoundFile },
     Progress { stage: Source, files_found: usize, elapsed_secs: u64 },
     Done { files_found: usize, elapsed_secs: u64, stopped: bool },
-    Error { message: String },
+    /// `code` lets the window show the right help: "no_access", "card_gone",
+    /// "unreadable" or "engine_failed".
+    Error {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
+}
+
+impl ScanEvent {
+    pub fn error(message: impl Into<String>, code: Option<&str>) -> Self {
+        ScanEvent::Error { message: message.into(), code: code.map(String::from) }
+    }
+}
+
+/// One file system the quick scan reads: its own device, or the whole disk
+/// plus where the volume starts (in 512-byte sectors).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuickSource {
+    pub path: String,
+    #[serde(default)]
+    pub offset_sectors: u64,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum ScanError {
     #[error("the working folder must not be on the drive being scanned")]
     SameDrive,
+    #[error("the computer didn't let G-Rescue read the card ({0})")]
+    NoAccess(String),
+    #[error("the card isn't connected any more ({0})")]
+    Gone(String),
+    #[error("the card couldn't be read ({0})")]
+    Unreadable(String),
     #[error("could not prepare the working folder: {0}")]
     WorkFolder(std::io::Error),
     #[error("could not start {0}: {1}")]
@@ -94,6 +121,38 @@ pub enum ScanError {
 /// Lets the interface stop a running scan.
 #[derive(Clone, Default)]
 pub struct StopFlag(Arc<AtomicBool>);
+impl ScanError {
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            ScanError::NoAccess(_) => Some("no_access"),
+            ScanError::Gone(_) => Some("card_gone"),
+            ScanError::Unreadable(_) => Some("unreadable"),
+            _ => None,
+        }
+    }
+}
+
+/// Checks the card can really be read before the engines start, so a
+/// blocked or missing card shows a clear message instead of "no files".
+pub fn check_readable(source: &str) -> Result<(), ScanError> {
+    use std::io::Read;
+    let explain = |e: std::io::Error| -> ScanError {
+        let text = e.to_string();
+        match (e.kind(), e.raw_os_error()) {
+            (std::io::ErrorKind::PermissionDenied, _) | (_, Some(1)) | (_, Some(13)) => ScanError::NoAccess(text),
+            (std::io::ErrorKind::NotFound, _) | (_, Some(6)) => ScanError::Gone(text),
+            _ => ScanError::Unreadable(text),
+        }
+    };
+    let mut f = fs::File::open(source).map_err(explain)?;
+    // Raw devices only read whole sectors.
+    let mut buf = vec![0u8; 4096];
+    match f.read(&mut buf) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(explain(e)),
+    }
+}
+
 impl StopFlag {
     pub fn stop(&self) {
         self.0.store(true, Ordering::SeqCst)
@@ -108,6 +167,8 @@ pub struct ScanRequest<'a> {
     pub source: &'a str,
     /// Mount points of the source, used to refuse a working folder on it.
     pub source_mounts: &'a [String],
+    /// File systems for the quick scan. Empty: read `source` itself.
+    pub quick_sources: &'a [QuickSource],
     pub work_dir: &'a Path,
     pub engines: &'a Engines,
 }
@@ -121,6 +182,7 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         return Err(ScanError::SameDrive);
     }
     fs::create_dir_all(work).map_err(ScanError::WorkFolder)?;
+    check_readable(req.source)?;
     let started = Instant::now();
     let mut found = 0usize;
     // Files the quick scan already returned, by size then content fingerprint,
@@ -132,21 +194,27 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         emit(ScanEvent::Stage { stage: Source::QuickScan });
         let qdir = work.join("quick");
         fs::create_dir_all(&qdir).map_err(ScanError::WorkFolder)?;
-        for entry in list_deleted(fls, req.source).unwrap_or_default() {
-            if stop.is_stopped() {
-                break;
-            }
-            let safe = sanitize(&entry.name);
-            let dest = qdir.join(format!("{}_{}", entry.inode.replace(['-', ':'], "_"), safe));
-            if extract(icat, req.source, &entry.inode, &dest).is_ok() {
-                let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
-                if size == 0 {
-                    let _ = fs::remove_file(&dest);
-                    continue;
+        let whole = [QuickSource { path: req.source.to_string(), offset_sectors: 0 }];
+        let sources = if req.quick_sources.is_empty() { &whole[..] } else { req.quick_sources };
+        for (n, src) in sources.iter().enumerate() {
+            for entry in list_deleted(fls, src).unwrap_or_default() {
+                if stop.is_stopped() {
+                    break;
                 }
-                found += 1;
-                known.entry(size).or_default().push(fingerprint(&dest));
-                emit(ScanEvent::Found { file: file_info(&dest, restore_name(&entry.name), size, Source::QuickScan) });
+                let safe = sanitize(&entry.name);
+                let dest = qdir.join(format!("{n}_{}_{}", entry.inode.replace(['-', ':'], "_"), safe));
+                if extract(icat, src, &entry.inode, &dest).is_ok() {
+                    let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                    if size == 0 {
+                        let _ = fs::remove_file(&dest);
+                        continue;
+                    }
+                    found += 1;
+                    known.entry(size).or_default().push(fingerprint(&dest));
+                    emit(ScanEvent::Found { file: file_info(&dest, restore_name(&entry.name), size, Source::QuickScan) });
+                } else {
+                    let _ = fs::remove_file(&dest);
+                }
             }
         }
     }
@@ -160,8 +228,12 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         let mut child = start_photorec(&req.engines.photorec, req.source, &ddir)?;
         let mut seen: HashSet<PathBuf> = HashSet::new();
         let mut last_progress = Instant::now();
+        let mut exit: Option<std::process::ExitStatus> = None;
         loop {
-            let finished = child.try_wait().ok().flatten().is_some();
+            if exit.is_none() {
+                exit = child.try_wait().ok().flatten();
+            }
+            let finished = exit.is_some();
             // PhotoRec writes one file at a time. The newest file may still be
             // growing, so it waits until a newer one appears or the engine ends.
             let mut batch = new_files(&ddir, &mut seen);
@@ -195,35 +267,74 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
             }
             std::thread::sleep(Duration::from_millis(400));
         }
+        // PhotoRec that stops on its own without finishing its pass (it couldn't
+        // open the card, or crashed) must never look like "no files found".
+        if !stop.is_stopped() {
+            if let Some(problem) = engine_problem(&ddir, exit) {
+                let code = if problem.contains("not permitted") || problem.contains("Permission denied") { "no_access" } else { "engine_failed" };
+                emit(ScanEvent::error(problem, Some(code)));
+            }
+        }
     }
 
     emit(ScanEvent::Done { files_found: found, elapsed_secs: started.elapsed().as_secs(), stopped: stop.is_stopped() });
     Ok(())
 }
 
-struct Deleted {
-    inode: String,
-    name: String,
+pub(crate) struct Deleted {
+    pub(crate) inode: String,
+    pub(crate) name: String,
 }
 
-fn list_deleted(fls: &Path, source: &str) -> std::io::Result<Vec<Deleted>> {
-    let out = hidden(Command::new(fls)).args(["-r", "-d", "-p", source]).output()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    Ok(text
-        .lines()
-        .filter(|l| l.starts_with("r/r"))
+fn offset_args(src: &QuickSource) -> Vec<String> {
+    if src.offset_sectors > 0 { vec!["-o".into(), src.offset_sectors.to_string()] } else { vec![] }
+}
+
+fn list_deleted(fls: &Path, src: &QuickSource) -> std::io::Result<Vec<Deleted>> {
+    let out = hidden(Command::new(fls)).args(["-r", "-d", "-p"]).args(offset_args(src)).arg(&src.path).stderr(Stdio::null()).output()?;
+    Ok(parse_fls(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Deleted files from `fls -r -d -p`. Entries whose space is already reused
+/// ("realloc") are left out: their content belongs to another file now.
+pub(crate) fn parse_fls(text: &str) -> Vec<Deleted> {
+    text.lines()
+        .filter(|l| l.starts_with("r/r") || l.starts_with("-/r"))
         .filter_map(|l| {
             let (meta, name) = l.split_once(':')?;
+            if meta.contains("realloc") {
+                return None;
+            }
             let inode = meta.split_whitespace().last()?.to_string();
-            Some(Deleted { inode, name: name.trim().to_string() })
+            let name = name.trim();
+            if name.is_empty() || name.ends_with("/.") || name.ends_with("/..") {
+                return None;
+            }
+            Some(Deleted { inode, name: name.to_string() })
         })
-        .collect())
+        .collect()
 }
 
-fn extract(icat: &Path, source: &str, inode: &str, dest: &Path) -> std::io::Result<()> {
+fn extract(icat: &Path, src: &QuickSource, inode: &str, dest: &Path) -> std::io::Result<()> {
     let f = fs::File::create(dest)?;
-    let status = hidden(Command::new(icat)).args([source, inode]).stdout(f).stderr(Stdio::null()).status()?;
+    let status = hidden(Command::new(icat)).args(offset_args(src)).arg(&src.path).arg(inode).stdout(f).stderr(Stdio::null()).status()?;
     if status.success() { Ok(()) } else { Err(std::io::Error::other("icat failed")) }
+}
+
+/// What went wrong with PhotoRec, if it ended without completing its pass.
+fn engine_problem(ddir: &Path, exit: Option<std::process::ExitStatus>) -> Option<String> {
+    let said = fs::read_to_string(ddir.join("engine.txt")).unwrap_or_default();
+    let said: String = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let log = fs::read_to_string(ddir.join("photorec.log")).unwrap_or_default();
+    let ok = exit.map(|e| e.success()).unwrap_or(false);
+    if ok && !log.is_empty() {
+        return None;
+    }
+    let mut why = if said.is_empty() { "the deep scan engine stopped before it could read the card".to_string() } else { said };
+    if why.len() > 300 {
+        why.truncate(300);
+    }
+    Some(why)
 }
 
 fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, ScanError> {
@@ -241,14 +352,20 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, Sc
     // The engine also runs from inside the working folder, so its own path must be absolute too.
     let photorec = fs::canonicalize(photorec).unwrap_or_else(|_| photorec.to_path_buf());
     let photorec_s = photorec.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    // What PhotoRec prints (for example why it couldn't open the card) is kept,
+    // so a failure can be shown and reported instead of looking like an empty card.
+    let said = fs::File::create(out.join("engine.txt")).map_err(ScanError::WorkFolder)?;
+    let said2 = said.try_clone().map_err(ScanError::WorkFolder)?;
     hidden(Command::new(photorec_s))
         .current_dir(out)
+        // Started by the system's password prompt there is no terminal; PhotoRec still draws its screen.
+        .env("TERM", "xterm-256color")
         .args(["/log", "/d"])
         .arg(&recup)
         .args(["/cmd", source, "partition_none,fileopt,everything,enable,search"])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::from(said))
+        .stderr(Stdio::from(said2))
         .spawn()
         .map_err(|e| ScanError::Start("PhotoRec", e))
 }
@@ -310,4 +427,41 @@ fn hidden(mut cmd: Command) -> Command {
         cmd.creation_flags(0x0800_0000);
     }
     cmd
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_deleted_entries_from_fls() {
+        let out = "r/r * 37:\tDCIM/100MSDCF/DSC01042.JPG\nr/r 38:\tDCIM/100MSDCF/DSC01043.JPG\n-/r * 52(realloc):\tDCIM/old.ARW\n-/r * 61:\tPRIVATE/M4ROOT/CLIP/C0012.MP4\nd/d * 12:\tDCIM/OLD\n";
+        let d = parse_fls(out);
+        let names: Vec<&str> = d.iter().map(|x| x.name.as_str()).collect();
+        // fls -d lists only deleted entries; a live one would not appear.
+        assert_eq!(names, ["DCIM/100MSDCF/DSC01042.JPG", "DCIM/100MSDCF/DSC01043.JPG", "PRIVATE/M4ROOT/CLIP/C0012.MP4"]);
+        assert_eq!(d[0].inode, "37");
+        assert_eq!(d[2].inode, "61");
+    }
+
+    #[test]
+    fn missing_card_is_reported_not_scanned() {
+        let e = check_readable("/definitely/not/a/card").unwrap_err();
+        assert_eq!(e.code(), Some("card_gone"));
+    }
+
+    #[test]
+    fn engine_that_quits_early_is_a_problem() {
+        let dir = std::env::temp_dir().join(format!("grescue-engine-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("engine.txt"), "\nUnable to open file or device /dev/rdisk4: Operation not permitted\n").unwrap();
+        let st = std::process::Command::new("false").status().unwrap();
+        let p = engine_problem(&dir, Some(st)).unwrap();
+        assert!(p.contains("Operation not permitted"));
+        // A finished pass with its log is fine.
+        fs::write(dir.join("photorec.log"), "Pass 1 - Reading sector\nElapsed time 0h01m\n").unwrap();
+        let ok = std::process::Command::new("true").status().unwrap();
+        assert!(engine_problem(&dir, Some(ok)).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

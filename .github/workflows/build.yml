@@ -73,6 +73,13 @@ jobs:
         run: |
           app=$(find target -path "*release/bundle/macos/G-Rescue.app" -type d | head -1)
           python3 tests/robot/installed_app_test.py "$app/Contents/MacOS/g-rescue" "$app/Contents/Resources/engines"
+      - name: Test a formatted card through a real Mac device (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m pip install --quiet --user --break-system-packages pillow || python3 -m pip install --quiet --user pillow
+          app=$(find target -path "*release/bundle/macos/G-Rescue.app" -type d | head -1)
+          cargo run -q -p grescue-core --example list_drives
+          python3 tests/robot/mac_card_test.py "$app/Contents/MacOS/g-rescue" "$app/Contents/Resources/engines"
       - name: Test the built app recovers files (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

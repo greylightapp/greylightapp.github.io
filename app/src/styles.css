@@ -206,3 +206,14 @@ button.small { padding: 6px 12px; font-size: 13px; }
 .share p { margin: 0; color: var(--soft); font-size: 14px; }
 .share strong { color: var(--text); }
 .share-actions { display: flex; gap: 8px; }
+
+/* Full Disk Access setup and "why nothing came back" */
+.access .steps { margin: 28px 0 8px; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; max-width: 640px; }
+.access .steps li { counter-increment: step; position: relative; padding: 14px 16px 14px 56px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); line-height: 1.5; }
+.access .steps li::before { content: counter(step); position: absolute; left: 16px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 13px Sora, Inter, sans-serif; color: var(--accent-ink); background: var(--accent); }
+.access .steps strong { color: var(--text); font-weight: 500; }
+.access .calm { margin-top: 16px; max-width: 640px; }
+.why { margin-top: 28px; max-width: 680px; }
+.why ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.6; }
+.note.ok { color: var(--muted); }
+.note.ok strong { color: var(--text); font-weight: 500; }

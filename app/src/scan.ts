@@ -18,15 +18,35 @@ export type ScanEvent =
   | { type: "found"; file: FoundFile }
   | { type: "progress"; stage: Stage; files_found: number; elapsed_secs: number }
   | { type: "done"; files_found: number; elapsed_secs: number; stopped: boolean }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string; code?: ErrorCode };
+
+export type ErrorCode = "no_access" | "card_gone" | "unreadable" | "engine_failed" | "not_started";
 
 export async function startScan(drive: Drive, onEvent: (e: ScanEvent) => void): Promise<string> {
   if (!inApp) return demoScan(onEvent);
   const { invoke, Channel } = await import("@tauri-apps/api/core");
   const ch = new Channel<ScanEvent>();
   ch.onmessage = onEvent;
-  const mounts = drive.volumes.map((v) => v.mount_point).filter((m): m is string => !!m);
-  return invoke<string>("start_scan", { devicePath: drive.device_path, mounts, onEvent: ch });
+  return invoke<string>("start_scan", { drive, onEvent: ch });
+}
+
+/** Mac: whether G-Rescue has Full Disk Access, which reading a whole card needs. */
+export async function hasDiskAccess(): Promise<boolean> {
+  if (!inApp) return !location.hash.includes("noaccess");
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<boolean>("disk_access");
+}
+
+export async function openDiskAccessSettings(): Promise<void> {
+  if (!inApp) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_disk_access_settings");
+}
+
+export async function discardScan(scanId: string): Promise<void> {
+  if (!inApp || !scanId) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("discard_scan", { scanId }).catch(() => {});
 }
 
 export async function stopScan(scanId: string): Promise<void> {
@@ -49,6 +69,16 @@ function demoScan(onEvent: (e: ScanEvent) => void): string {
   let i = 0;
   let secs = 0;
   onEvent({ type: "stage", stage: "quick_scan" });
+  if (location.hash.includes("empty")) {
+    setTimeout(() => onEvent({ type: "stage", stage: "deep_scan" }), 600);
+    setTimeout(() => onEvent({ type: "done", files_found: 0, elapsed_secs: 2, stopped: false }), 1800);
+    return "demo";
+  }
+  if (location.hash.includes("blocked")) {
+    setTimeout(() => onEvent({ type: "error", message: "Unable to open file or device /dev/rdisk4: Operation not permitted", code: "no_access" }), 600);
+    setTimeout(() => onEvent({ type: "done", files_found: 0, elapsed_secs: 0, stopped: false }), 700);
+    return "demo";
+  }
   const t = setInterval(() => {
     if (demoStopped || i > 140) {
       clearInterval(t);
