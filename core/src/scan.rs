@@ -34,7 +34,7 @@ pub enum Source {
     DeepScan,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileGroup {
     Photo,
@@ -171,6 +171,14 @@ pub struct ScanRequest<'a> {
     pub quick_sources: &'a [QuickSource],
     pub work_dir: &'a Path,
     pub engines: &'a Engines,
+    /// What the person wants back (photos, videos...). Empty: everything.
+    pub groups: &'a [FileGroup],
+}
+
+impl ScanRequest<'_> {
+    fn wants(&self, g: FileGroup) -> bool {
+        self.groups.is_empty() || self.groups.contains(&g)
+    }
 }
 
 /// Runs the quick scan then the deep scan, sending events as files appear.
@@ -204,6 +212,10 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
                 if stop.is_stopped() {
                     break;
                 }
+                let ext = Path::new(&entry.name).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+                if !req.wants(group_for(&ext)) {
+                    continue;
+                }
                 let safe = sanitize(&entry.name);
                 let dest = qdir.join(format!("{n}_{}_{}", entry.inode.replace(['-', ':'], "_"), safe));
                 if extract(icat, src, &entry.inode, &dest).is_ok() {
@@ -228,7 +240,7 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
         let ddir = work.join("deep");
         fs::create_dir_all(&ddir).map_err(ScanError::WorkFolder)?;
         let _ = fs::remove_file(ddir.join("photorec.ses"));
-        let mut child = start_photorec(&req.engines.photorec, req.source, &ddir)?;
+        let mut child = start_photorec(&req.engines.photorec, req.source, &ddir, req.groups)?;
         let mut seen: HashSet<PathBuf> = HashSet::new();
         let mut last_progress = Instant::now();
         let mut exit: Option<std::process::ExitStatus> = None;
@@ -252,9 +264,14 @@ pub fn run_scan(req: &ScanRequest, stop: &StopFlag, mut emit: impl FnMut(ScanEve
                     let _ = fs::remove_file(&p); // already found by the quick scan, with its name
                     continue;
                 }
-                found += 1;
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-                emit(ScanEvent::Found { file: file_info(&p, name, size, Source::DeepScan) });
+                let info = file_info(&p, name, size, Source::DeepScan);
+                if !req.wants(info.group) {
+                    let _ = fs::remove_file(&p); // a type the person didn't ask for
+                    continue;
+                }
+                found += 1;
+                emit(ScanEvent::Found { file: info });
             }
             if finished {
                 break;
@@ -434,7 +451,7 @@ fn engine_problem(ddir: &Path, exit: Option<std::process::ExitStatus>) -> Option
     Some(why)
 }
 
-fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, ScanError> {
+fn start_photorec(photorec: &Path, source: &str, out: &Path, groups: &[FileGroup]) -> Result<Child, ScanError> {
     let recup = out.join("recup");
     // PhotoRec runs inside the working folder, so a relative image path must be made absolute.
     let source_abs = if Path::new(source).is_file() {
@@ -459,7 +476,7 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path) -> Result<Child, Sc
         .env("TERM", "xterm-256color")
         .args(["/log", "/d"])
         .arg(&recup)
-        .args(["/cmd", source, &photorec_command()])
+        .args(["/cmd", source, &photorec_command_for(groups)])
         .stdin(Stdio::null())
         .stdout(Stdio::from(said))
         .stderr(Stdio::from(said2))
@@ -479,7 +496,37 @@ pub const DEEP_SCAN_TYPES: [&str; 36] = [
 ];
 
 pub fn photorec_command() -> String {
-    let types: Vec<String> = DEEP_SCAN_TYPES.iter().map(|t| format!("{t},enable")).collect();
+    photorec_command_for(&[])
+}
+
+/// PhotoRec's types for what the person chose. A container type (mov, riff,
+/// zip) can hold several kinds of file; what isn't wanted is dropped after.
+pub fn photorec_types(groups: &[FileGroup]) -> Vec<&'static str> {
+    if groups.is_empty() || groups.contains(&FileGroup::Other) {
+        return DEEP_SCAN_TYPES.to_vec();
+    }
+    let mut out: Vec<&'static str> = vec![];
+    for g in groups {
+        let t: &[&'static str] = match g {
+            FileGroup::Photo => &["jpg", "png", "gif", "bmp", "mov"],
+            FileGroup::Raw => &["tif", "crw", "raf", "orf", "rw2", "mrw", "raw", "ari", "mov"],
+            FileGroup::Video => &["mov", "mpg", "m2ts", "ts", "mxf", "mkv", "riff", "flv", "dv", "mlv", "asf"],
+            FileGroup::Audio => &["mp3", "flac", "ogg", "aif", "caf", "riff", "asf", "mov"],
+            FileGroup::Design => &["psd", "psb", "indd", "pdf", "ps", "dpx", "afdesign", "tif", "png"],
+            FileGroup::Document => &["pdf", "zip"],
+            FileGroup::Other => &[],
+        };
+        for x in t {
+            if !out.contains(x) {
+                out.push(x);
+            }
+        }
+    }
+    out
+}
+
+pub fn photorec_command_for(groups: &[FileGroup]) -> String {
+    let types: Vec<String> = photorec_types(groups).iter().map(|t| format!("{t},enable")).collect();
     format!("partition_none,fileopt,everything,disable,{},search", types.join(","))
 }
 
@@ -613,5 +660,14 @@ mod tests {
         assert!(c.starts_with("partition_none,fileopt,everything,disable,jpg,enable,"));
         assert!(c.ends_with(",search"));
         assert!(!c.contains("dovecot") && !c.contains("txt"));
+        // Photos only: no video or audio containers beyond mov (HEIC lives there).
+        let t = photorec_types(&[FileGroup::Photo]);
+        assert!(t.contains(&"jpg") && t.contains(&"mov") && !t.contains(&"mxf") && !t.contains(&"mp3"));
+        // Every type asked for is one PhotoRec 7.2 knows.
+        for g in [FileGroup::Photo, FileGroup::Raw, FileGroup::Video, FileGroup::Audio, FileGroup::Design, FileGroup::Document] {
+            for x in photorec_types(&[g]) {
+                assert!(DEEP_SCAN_TYPES.contains(&x), "{x}");
+            }
+        }
     }
 }

@@ -15,6 +15,8 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/sora-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="motion.css">
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 
@@ -74,10 +76,10 @@
   <div class="wrap">
     <p class="eyebrow">How it works</p>
     <h2>Three steps. G-Rescue does the hard part.</h2>
-    <p class="intro">No settings to learn. Pick the drive, and G-Rescue runs a quick scan and a deep scan for you, then shows everything it found. <a href="/recover">Watch the full recovery</a>.</p>
+    <p class="intro">No settings to learn. Say what you lost and pick the drive, and G-Rescue runs a quick scan and a deep scan for you, then shows everything it found. <a href="/recover">Watch the full recovery</a>.</p>
     <div class="steps">
       <div class="step"><h3>Plug in the card or drive</h3><p>Stop using it first. Every new photo can overwrite one you want back.</p></div>
-      <div class="step"><h3>Press Scan</h3><p>G-Rescue reads the card without changing it. A card can take a few minutes; a large drive can take hours.</p></div>
+      <div class="step"><h3>Choose what you lost, then scan</h3><p>Photos, RAW, videos or everything. G-Rescue reads the card without changing it. A card can take a few minutes; a large drive can take hours.</p></div>
       <div class="step"><h3>Pick and recover</h3><p>Preview what was found, keep what you want, and G-Rescue saves it to your computer, sorted into folders.</p></div>
     </div>
   </div>
@@ -184,5 +186,6 @@
     addEventListener('scroll', function () { nav.classList.toggle('scrolled', scrollY > 8); }, { passive: true });
   })();
 </script>
+<script src="motion.js" defer></script>
 </body>
 </html>

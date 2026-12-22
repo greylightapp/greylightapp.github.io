@@ -10,6 +10,9 @@ import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
 import { Update, checkUpdate, noteProblem, openLink, reportProblem } from "./support";
 import { discardScan, hasDiskAccess, openDiskAccessSettings, startScan, stopScan, type ErrorCode, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
+import { showSplash } from "./splash";
+import { stepper } from "./steps";
+import { bindTeasers, greylightTeaser, openTeaserPopup } from "./teaser";
 import { currentAccount, deleteAccount, signIn, signOut, track, type Account } from "./account";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -38,6 +41,10 @@ interface ScanState {
   code: ErrorCode | null;
   /** The system's password prompt is open; the scan hasn't started yet. */
   waiting: boolean;
+  /** How many files the screen had already shown, so only new ones pop in. */
+  shown?: number;
+  /** Identifies this scan's screen, so a redraw only updates what changed. */
+  key?: string;
 }
 let scan: ScanState | null = null;
 /** Mac setup screen: G-Rescue needs Full Disk Access before it can read a card. */
@@ -45,6 +52,39 @@ let access: { drive: Drive; blocked: boolean } | null = null;
 const isMac = /Mac/i.test(navigator.userAgent);
 const PENDING = "grescue.pendingDrive";
 let accessOnNote = false;
+
+// ---- the home screen, in order: 1 what to recover, 2 where it was ----
+let homeStep: "what" | "where" = "what";
+let lastStep = "";
+let wanted: string[] = ["all"];
+const KINDS: { id: string; title: string; sub: string; groups: Group[]; icon: string }[] = [
+  { id: "all", title: "Everything", sub: "Photos, RAW, videos, audio and design files", groups: [], icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18.5" cy="17" r="1.6"/>' },
+  { id: "photo", title: "Photos", sub: "JPG, HEIC, PNG", groups: ["photo"], icon: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>' },
+  { id: "raw", title: "RAW photos", sub: "CR3, CR2, NEF, ARW, RAF, DNG", groups: ["raw"], icon: '<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8.5 7 10 4.5h4L15.5 7"/>' },
+  { id: "video", title: "Videos", sub: "MP4, MOV, MXF, MTS, AVI", groups: ["video"], icon: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/>' },
+  { id: "audio", title: "Audio", sub: "WAV, MP3, M4A, AIFF, FLAC", groups: ["audio"], icon: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>' },
+  { id: "design", title: "Design and documents", sub: "PSD, AI, INDD, PDF, DOCX", groups: ["design", "document"], icon: '<path d="m4 20 4-1 11-11-3-3L5 16z"/><path d="m14 6 3 3"/>' },
+];
+const icon24 = (body: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+function chosenGroups(): Group[] {
+  if (wanted.includes("all")) return [];
+  return KINDS.filter((k) => wanted.includes(k.id)).flatMap((k) => k.groups);
+}
+function chosenLabel(): string {
+  return wanted.includes("all") ? "Everything" : KINDS.filter((k) => wanted.includes(k.id)).map((k) => k.title).join(", ");
+}
+/** The same choice in a sentence: "photos and RAW photos". */
+function chosenPhrase(): string {
+  if (wanted.includes("all")) return "files";
+  const words: Record<string, string> = { photo: "photos", raw: "RAW photos", video: "videos", audio: "audio", design: "design files and documents" };
+  const list = KINDS.filter((k) => wanted.includes(k.id)).map((k) => words[k.id]);
+  return list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0];
+}
+/** The "Greylight · coming soon" chip in every header opens the teaser pop-up. */
+const GL_CHIP = `<button class="gl-chip" id="gl-chip" type="button"><i></i>Greylight<span>coming soon</span></button>`;
+document.addEventListener("click", (e) => {
+  if ((e.target as HTMLElement).closest?.("#gl-chip")) openTeaserPopup();
+});
 let reviewing = false;
 let account: Account | null = null;
 let signingIn = false;
@@ -135,13 +175,52 @@ function render(): void {
 
   const list = drives.length
     ? `<ul class="drives" aria-label="Drives">${[...removable, ...system].map(card).join("")}</ul>`
-    : `<div class="empty"><p class="empty-title">Plug in a memory card or drive</p><p>It will appear here by itself.</p></div>`;
+    : `<div class="empty"><span class="empty-pulse" aria-hidden="true">${DRIVE_ICON.sd_card}</span><p class="empty-title">Plug in a memory card or drive</p><p>It will appear here by itself.</p></div>`;
+  const enter = lastStep !== homeStep ? " enter" : "";
+  lastStep = homeStep;
+  const notes = `
+    ${update && !updateHidden ? `<div class="note update" role="status"><span><strong>G-Rescue ${esc(update.version)} is out.</strong> ${esc(update.notes || "It has fixes and improvements.")}</span><span class="note-actions"><button class="ghost small" id="get-update">Download</button><button class="ghost small" id="hide-update" aria-label="Hide this notice">Later</button></span></div>` : ""}
+    ${accessOnNote ? `<p class="note ok" role="status"><span><strong>Full Disk Access is on.</strong> Pick your card and press Find my files.</span></p>` : ""}
+    ${error ? `<p class="note warn" role="alert">${WARN}<span>${esc(error)} <a href="#" class="report-link">Report this problem</a></span></p>` : ""}`;
+
+  const whatStep = `
+  <main class="home${enter}">
+    ${stepper(1)}
+    <section class="intro">
+      <h1>What do you want to get back?</h1>
+      <p class="lead">Pick one or more. G-Rescue searches only for these, so the search is faster and cleaner.</p>
+    </section>
+    ${notes}
+    <ul class="kinds" aria-label="What to recover">${KINDS.map((k, i) => `<li style="--i:${i}"><button class="kind${wanted.includes(k.id) ? " on" : ""}" data-kind="${k.id}" aria-pressed="${wanted.includes(k.id)}">
+      <span class="kind-icon">${icon24(k.icon)}</span><span class="kind-text"><span class="kind-title">${k.title}</span><span class="kind-sub">${k.sub}</span></span><span class="kind-tick" aria-hidden="true">✓</span></button></li>`).join("")}</ul>
+    <p class="calm"><strong>Stop using the card.</strong> Don't take new photos or format it again: every new file can cover what you lost.</p>
+  </main>
+  <footer class="bar">
+    <p class="bar-text">Looking for: <strong>${esc(chosenLabel())}</strong></p>
+    <button class="primary" id="next" ${wanted.length ? "" : "disabled"}>Continue</button>
+  </footer>`;
+
+  const whereStep = `
+  <main class="home${enter}">
+    ${stepper(2)}
+    <section class="intro">
+      <h1>Where were your files?</h1>
+      <p class="lead">Pick the card or drive you lost <strong class="hl">${esc(chosenPhrase())}</strong> from. G-Rescue only reads it and never writes to it.</p>
+    </section>
+    ${notes}
+    ${list}
+  </main>
+  <footer class="bar">
+    <p class="bar-text">${chosen ? `Selected: <strong>${esc(chosen.name)}</strong>` : "Select a drive to continue"}</p>
+    <div class="actions"><button class="ghost" id="prev">Back</button><button class="primary" id="scan" ${chosen ? "" : "disabled"}>Find my files</button></div>
+  </footer>`;
 
   app.innerHTML = `
   <header class="top">
     <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div>
     <div class="top-actions">
-      <button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>
+      ${GL_CHIP}
+      ${homeStep === "where" ? `<button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>` : ""}
       ${account ? `<details class="acct"><summary class="ghost" aria-label="Account: ${esc(account.name)}">${esc(account.name.split(" ")[0] || account.email)}</summary>
         <div class="menu"><p class="who">${esc(account.name)}<br><span>${esc(account.email)}</span></p>
         <button class="menu-item" id="report">Report a problem</button>
@@ -149,29 +228,29 @@ function render(): void {
         <button class="menu-item danger" id="delete">Delete my account</button></div></details>` : ""}
     </div>
   </header>
-  <main>
-    <section class="intro">
-      <h1>Where were your files?</h1>
-      <p class="lead">Pick the card or drive you lost files from. G-Rescue only reads it and never writes to it.</p>
-      <p class="calm"><strong>Stop using the card.</strong> Don't take new photos or format it again: every new file can cover what you lost.</p>
-    </section>
-    ${update && !updateHidden ? `<div class="note update" role="status"><span><strong>G-Rescue ${esc(update.version)} is out.</strong> ${esc(update.notes || "It has fixes and improvements.")}</span><span class="note-actions"><button class="ghost small" id="get-update">Download</button><button class="ghost small" id="hide-update" aria-label="Hide this notice">Later</button></span></div>` : ""}
-    ${accessOnNote ? `<p class="note ok" role="status"><span><strong>Full Disk Access is on.</strong> Pick your card and press Find my files.</span></p>` : ""}
-    ${error ? `<p class="note warn" role="alert">${WARN}<span>${esc(error)} <a href="#" class="report-link">Report this problem</a></span></p>` : ""}
-    ${list}
-  </main>
-  <footer class="bar">
-    <p class="bar-text">${chosen ? `Selected: <strong>${esc(chosen.name)}</strong>` : "Select a drive to continue"}</p>
-    <button class="primary" id="scan" ${chosen ? "" : "disabled"}>Find my files</button>
-  </footer>`;
+  ${homeStep === "what" ? whatStep : whereStep}`;
 
+  app.querySelectorAll<HTMLButtonElement>(".kind").forEach((b) =>
+    b.addEventListener("click", () => {
+      const id = b.dataset.kind!;
+      if (id === "all") wanted = ["all"];
+      else {
+        wanted = wanted.filter((w) => w !== "all");
+        wanted = wanted.includes(id) ? wanted.filter((w) => w !== id) : [...wanted, id];
+        if (!wanted.length || wanted.length === KINDS.length - 1) wanted = ["all"];
+      }
+      render();
+    }),
+  );
+  app.querySelector("#next")?.addEventListener("click", () => { homeStep = "where"; render(); refresh(); });
+  app.querySelector("#prev")?.addEventListener("click", () => { homeStep = "what"; render(); });
   app.querySelectorAll<HTMLButtonElement>(".drive").forEach((b) =>
     b.addEventListener("click", () => {
       selected = b.dataset.path === selected ? null : b.dataset.path!;
       render();
     }),
   );
-  app.querySelector("#refresh")!.addEventListener("click", refresh);
+  app.querySelector("#refresh")?.addEventListener("click", refresh);
   app.querySelector("#report")?.addEventListener("click", () => { reportProblem(); });
   app.querySelector(".report-link")?.addEventListener("click", (e) => { e.preventDefault(); reportProblem(); });
   app.querySelector("#get-update")?.addEventListener("click", () => { if (update) openLink(update.url); });
@@ -181,11 +260,11 @@ function render(): void {
     if (!confirm("Delete your G-Rescue account? Your recovered files stay on this computer. Your free 1 TB counter on this computer is kept.")) return;
     try { await deleteAccount(); account = null; render(); } catch (e) { alert(String(e)); }
   });
-  app.querySelector("#scan")!.addEventListener("click", () => chosen && begin(chosen));
+  app.querySelector("#scan")?.addEventListener("click", () => chosen && begin(chosen));
 }
 
 function header(theme: "dark" | "light"): string {
-  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div></header>`;
+  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div><div class="top-actions">${GL_CHIP}</div></header>`;
 }
 
 function tooFast(st: ScanState): boolean {
@@ -233,7 +312,6 @@ function renderScan(st: ScanState): void {
   }
   const counts = GROUP_LABEL.filter(([g]) => st.counts[g] > 0)
     .map(([g, label]) => `<li><span class="n">${st.counts[g].toLocaleString()}</span><span class="l">${label}</span></li>`).join("");
-  const latest = st.latest.map((f) => `<li><span class="fname">${esc(f.name)}</span><span class="fsize">${formatSize(f.size_bytes)}</span></li>`).join("");
   const empty = st.done && !failed && !st.stopped && !st.total && st.code !== "card_gone";
   const why = empty
     ? `<div class="why"><h2 class="sub">Why nothing came back</h2><ul>
@@ -253,26 +331,55 @@ function renderScan(st: ScanState): void {
         st.total ? `<button class="primary" id="review">Review and recover</button>` : `<button class="primary" id="again">Scan again</button>`}</div>`
     : st.waiting ? "" : `<button class="ghost" id="stop" ${st.stopping ? "disabled" : ""}>${st.stopping ? "Stopping…" : "Stop scan"}</button>`;
 
-  app.innerHTML = `${header(theme)}
-  <main class="scan">
-    <p class="crumb">${esc(KIND_LABEL[st.drive.kind])} · ${esc(st.drive.name)}</p>
+  // The card reader: rows of sectors light up as a beam of light passes over
+  // them. Its place in the loop comes from the clock, so redrawing the screen
+  // every second never makes it jump.
+  const fresh = st.total - (st.shown ?? st.total);
+  st.shown = st.total;
+  const phase = ((Date.now() / 1000) % 2.4).toFixed(2);
+  const cells = Array.from({ length: 96 }, (_, i) => {
+    const c = i % 24, r = Math.floor(i / 24);
+    return `<i style="--d:${(c * 0.085 + ((r * 7 + c * 3) % 5) * 0.03).toFixed(2)}s"></i>`;
+  }).join("");
+  const readerState = st.waiting ? "idle" : st.done ? (failed ? "failed" : st.total ? "full" : "empty") : st.stage === "quick_scan" ? "quick" : "deep";
+  const reader = `<div class="reader ${readerState}" style="--phase:${phase}s" aria-hidden="true">
+      <div class="cells">${cells}</div><div class="beam"></div>
+      ${fresh > 0 && !st.done ? `<span class="pop">+${fresh.toLocaleString()}</span>` : ""}
+    </div>`;
+  const showTeaser = !st.waiting && !st.done;
+  const latestHtml = st.latest.map((f, i) => `<li class="${i < Math.min(fresh, 6) && !st.done ? "new" : ""}"><span class="fname">${esc(f.name)}</span><span class="fsize">${formatSize(f.size_bytes)}</span></li>`).join("");
+  const live = `
+    ${stepper(st.done && st.total ? 4 : 3)}
+    <p class="crumb">${esc(KIND_LABEL[st.drive.kind])} · ${esc(st.drive.name)} · ${esc(chosenLabel())}</p>
     <h1 aria-live="polite">${title}</h1>
     <p class="lead">${sub}</p>
-    ${st.done ? "" : `<div class="bar-track" role="progressbar" aria-label="Scanning" aria-valuetext="${st.total} files found"><div class="bar-glow" style="animation-delay:-${((Date.now() % 1800) / 1000).toFixed(2)}s"></div></div>`}
+    ${reader}
     ${st.waiting ? "" : `<div class="stats">
-      <div class="big"><span class="n">${st.total.toLocaleString()}</span><span class="l">files found</span></div>
+      <div class="big${fresh > 0 ? " bump" : ""}"><span class="n">${st.total.toLocaleString()}</span><span class="l">files found</span></div>
       <div class="big"><span class="n">${formatSize(st.bytes, "0 MB")}</span><span class="l">in total</span></div>
       <div class="big"><span class="n">${clock(st.elapsed)}</span><span class="l">time</span></div>
     </div>`}
     ${bigCard}
     ${counts ? `<ul class="groups" aria-label="Found by type">${counts}</ul>` : ""}
-    ${latest ? `<h2 class="sub">${st.done ? "Last files found" : "Just found"}</h2><ul class="latest">${latest}</ul>` : ""}
-    ${why}
-  </main>
-  <footer class="bar">
+    ${latestHtml ? `<h2 class="sub">${st.done ? "Last files found" : "Just found"}</h2><ul class="latest">${latestHtml}</ul>` : ""}
+    ${why}`;
+  const footer = `<footer class="bar">
     <p class="bar-text">${footText}</p>
     ${actions}
   </footer>`;
+  // The first draw builds the screen; later ones only swap what changes, so the
+  // header and the Greylight card keep running smoothly underneath.
+  st.key ||= Math.random().toString(36).slice(2);
+  const existing = app.querySelector<HTMLElement>(`main.scan[data-key="${st.key}"]`);
+  if (existing) {
+    existing.querySelector(".scan-live")!.innerHTML = live;
+    app.querySelector("footer.bar")!.outerHTML = footer;
+  } else {
+    app.innerHTML = `${header(theme)}<main class="scan" data-key="${st.key}"><div class="scan-live">${live}</div><div class="scan-extra"></div></main>${footer}`;
+  }
+  const extra = app.querySelector<HTMLElement>(".scan-extra")!;
+  if (showTeaser && !extra.querySelector(".gl")) { extra.innerHTML = greylightTeaser("wait"); bindTeasers(extra); }
+  if (!showTeaser && extra.firstChild) extra.innerHTML = "";
 
   app.querySelector("#stop")?.addEventListener("click", async () => {
     if (!st.id) return;
@@ -391,7 +498,7 @@ async function beginScan(drive: Drive, skipCheck: boolean): Promise<void> {
     redraw();
   };
   try {
-    st.id = await startScan(drive, onEvent);
+    st.id = await startScan(drive, chosenGroups(), onEvent);
     // The clock starts once the password is given and the card is being read.
     st.waiting = false;
     started = Date.now();
@@ -421,6 +528,7 @@ async function refresh(): Promise<void> {
       if (pendingDrive && !selected && drives.some((d) => d.device_path === pendingDrive) && (await hasDiskAccess())) {
         selected = pendingDrive;
         accessOnNote = true;
+        homeStep = "where";
         try { localStorage.removeItem(PENDING); } catch { /* private mode */ }
       }
       if (selected && !drives.some((d) => d.device_path === selected)) selected = null;
@@ -434,12 +542,15 @@ async function refresh(): Promise<void> {
 }
 
 prefersLight.addEventListener("change", render);
-currentAccount().then((a) => {
-  account = a;
-  if (a) track("app_open");
-  render();
-  refresh();
-});
+// The app draws behind the opening animation, which lifts once it's ready.
+showSplash(
+  currentAccount().then((a) => {
+    account = a;
+    if (a) track("app_open");
+    render();
+    refresh();
+  }),
+);
 // Once per launch: is there a newer G-Rescue?
 checkUpdate().then((u) => { if (u) { update = u; if (!scan) render(); } });
 // New cards appear by themselves: check again every few seconds.

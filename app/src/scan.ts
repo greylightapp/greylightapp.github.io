@@ -22,12 +22,12 @@ export type ScanEvent =
 
 export type ErrorCode = "no_access" | "card_gone" | "unreadable" | "engine_failed" | "not_started";
 
-export async function startScan(drive: Drive, onEvent: (e: ScanEvent) => void): Promise<string> {
-  if (!inApp) return demoScan(onEvent);
+export async function startScan(drive: Drive, groups: Group[], onEvent: (e: ScanEvent) => void): Promise<string> {
+  if (!inApp) { demoGroups = groups; return demoScan(onEvent); }
   const { invoke, Channel } = await import("@tauri-apps/api/core");
   const ch = new Channel<ScanEvent>();
   ch.onmessage = onEvent;
-  return invoke<string>("start_scan", { drive, onEvent: ch });
+  return invoke<string>("start_scan", { drive, groups, onEvent: ch });
 }
 
 /** Mac: whether G-Rescue has Full Disk Access, which reading a whole card needs. */
@@ -60,6 +60,7 @@ export async function stopScan(scanId: string): Promise<void> {
 
 // ---- sample scan for the browser preview ----
 let demoStopped = false;
+let demoGroups: Group[] = [];
 function demoScan(onEvent: (e: ScanEvent) => void): string {
   demoStopped = false;
   const names: [string, Group][] = [
@@ -86,7 +87,8 @@ function demoScan(onEvent: (e: ScanEvent) => void): string {
       return;
     }
     if (i === 24) onEvent({ type: "stage", stage: "deep_scan" });
-    const [n, g] = names[i % names.length];
+    let [n, g] = names[i % names.length];
+    if (demoGroups.length && !demoGroups.includes(g)) { [n, g] = names.find(([, x]) => demoGroups.includes(x)) || names[0]; }
     const stage: Stage = i < 24 ? "quick_scan" : "deep_scan";
     const name = stage === "quick_scan" ? n : `f${(2040 + i * 37).toString().padStart(7, "0")}.${n.split(".")[1].toLowerCase()}`;
     onEvent({ type: "found", file: { path: name, name, size_bytes: 2_000_000 + i * 91_000, group: g, source: stage } });

@@ -4,6 +4,8 @@ import { inApp, formatSize, type Drive } from "./drives";
 import { openLink } from "./support";
 import type { FoundFile, Group } from "./scan";
 import { track } from "./account";
+import { stepper } from "./steps";
+import { bindTeasers, greylightTeaser } from "./teaser";
 
 export interface RecoverReport {
   destination: string;
@@ -125,6 +127,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
     const overLimit = pickedBytes > left;
     app.innerHTML = `${ctx.header()}
     <main class="review">
+      ${stepper(4)}
       <p class="crumb">${esc(ctx.drive.name)} · ${ctx.files.length.toLocaleString()} files found</p>
       <h1>Choose what to recover</h1>
       <p class="lead">Everything is selected. Tap a file to leave it out.</p>
@@ -191,21 +194,62 @@ export async function showReview(ctx: Ctx): Promise<void> {
 
   async function recoverNow(): Promise<void> {
     const picked = [...selected].sort((a, b) => a - b).map((i) => ctx.files[i]);
-    app.innerHTML = `${ctx.header()}<main class="scan"><h1 aria-live="polite">Saving your files…</h1>
+    // One folder per type, as they'll appear on the computer, filling up as files land.
+    const groupsInOrder = FILTERS.map(([g]) => g).filter((g): g is Group => g !== "all" && picked.some((f) => f.group === g));
+    const totals: Record<string, number> = {};
+    picked.forEach((f) => (totals[f.group] = (totals[f.group] || 0) + 1));
+    const label = Object.fromEntries(FILTERS) as Record<string, string>;
+    const chips = Array.from({ length: 9 }, (_, i) => `<span style="--d:${(i * 0.21).toFixed(2)}s;--y:${((i * 37) % 60) - 30}px"></span>`).join("");
+    app.innerHTML = `${ctx.header()}<main class="scan saving">
+      ${stepper(4)}
+      <h1 aria-live="polite">Saving your files…</h1>
       <p class="lead">${picked.length.toLocaleString()} files to <span class="path">${esc(destination)}</span></p>
-      <div class="bar-track" role="progressbar" aria-label="Saving"><div class="bar-glow"></div></div></main>`;
+      <div class="flow" aria-hidden="true">
+        <div class="flow-src"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2.5h7.5L19 7v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 2-1.5Z"/><path d="M9 2.8v4M12 2.8v4M15 3.5v3.3"/></svg></div>
+        <div class="flow-lane">${chips}</div>
+        <ul class="flow-folders">${groupsInOrder.map((g) => `<li data-g="${g}"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><span class="fl-name">${label[g]}</span><span class="fl-n"><b>0</b> / ${totals[g].toLocaleString()}</span><i class="fl-fill"></i></li>`).join("")}</ul>
+      </div>
+      <div class="save-track" role="progressbar" aria-label="Saving" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p class="save-pct">0%</p>
+    </main>`;
+    const bar = app.querySelector<HTMLElement>(".save-track i")!;
+    const pct = app.querySelector<HTMLElement>(".save-pct")!;
+    const track_ = app.querySelector<HTMLElement>(".save-track")!;
+    const show = (done: number) => {
+      const p = picked.length ? Math.round((done / picked.length) * 100) : 100;
+      bar.style.width = `${p}%`;
+      pct.textContent = `${p}% · ${done.toLocaleString()} of ${picked.length.toLocaleString()}`;
+      track_.setAttribute("aria-valuenow", String(p));
+      const per: Record<string, number> = {};
+      for (let i = 0; i < done; i++) per[picked[i].group] = (per[picked[i].group] || 0) + 1;
+      app.querySelectorAll<HTMLElement>(".flow-folders li").forEach((li) => {
+        const g = li.dataset.g!;
+        const n = per[g] || 0;
+        const b = li.querySelector("b")!;
+        if (b.textContent !== n.toLocaleString()) { b.textContent = n.toLocaleString(); li.classList.remove("got"); void li.offsetWidth; li.classList.add("got"); }
+        li.style.setProperty("--fill", `${totals[g] ? (n / totals[g]) * 100 : 0}%`);
+      });
+    };
     let rep: RecoverReport;
+    const started = Date.now();
     if (inApp) {
       try {
-        rep = await call<RecoverReport>("recover_files", { files: picked, destination });
+        const { Channel } = await import("@tauri-apps/api/core");
+        const ch = new Channel<{ done: number; total: number }>();
+        ch.onmessage = (m) => show(m.done);
+        rep = await call<RecoverReport>("recover_files", { files: picked, destination, onProgress: ch });
       } catch (e) {
         rep = { destination, recovered: 0, recovered_bytes: 0, failed: [["All files", String(e)]], over_limit: 0, used_bytes_after: used };
       }
     } else {
-      await new Promise((r) => setTimeout(r, 900));
+      for (let d = 0; d <= picked.length; d += Math.max(1, Math.ceil(picked.length / 40))) { show(d); await new Promise((r) => setTimeout(r, 45)); }
       const bytes = picked.reduce((a, f) => a + f.size_bytes, 0);
       rep = { destination, recovered: picked.length, recovered_bytes: bytes, failed: [], over_limit: 0, used_bytes_after: used + bytes };
     }
+    show(picked.length);
+    // Let the folders finish filling before the report, even when it was instant.
+    const shown = Date.now() - started;
+    if (shown < 1400) await new Promise((r) => setTimeout(r, 1400 - shown));
     if (rep.recovered) track("recovered", rep.recovered, rep.recovered_bytes);
     showReport(rep, picked.length);
   }
@@ -215,6 +259,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
     const problems = rep.failed.length + rep.over_limit;
     app.innerHTML = `${ctx.header()}
     <main class="scan report">
+      ${rep.recovered ? `<div class="done-mark" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="28" pathLength="1"/><path d="M20 33l8 8 16-17" pathLength="1"/></svg></div>` : ""}
       <p class="crumb">Recovery report</p>
       <h1>${rep.recovered ? `Recovered ${rep.recovered.toLocaleString()} file${rep.recovered === 1 ? "" : "s"}` : "No files were saved"}</h1>
       <p class="lead">${formatSize(rep.recovered_bytes)} saved to <span class="path">${esc(rep.destination)}</span>, sorted into folders by type.</p>
@@ -228,11 +273,13 @@ export async function showReview(ctx: Ctx): Promise<void> {
       ${rep.failed.length ? `<h2 class="sub">Why some files couldn't be saved</h2><ul class="latest">${rep.failed.slice(0, 8).map(([n, why]) => `<li><span class="fname">${esc(n)}</span><span class="fsize">${esc(why)}</span></li>`).join("")}</ul>` : ""}
       <p class="calm"><strong>Nothing on ${esc(ctx.drive.name)} was changed.</strong> ${problems ? "" : "If a photo opens damaged, the card may have written over part of it before the scan."} Keep the card unused until you've checked your files.</p>
       ${rep.recovered ? `<div class="share"><p><strong>Did G-Rescue help?</strong> Tell a photographer or designer friend. It's free for them too.</p><div class="share-actions"><button class="ghost small" id="copy-link">Copy link</button><button class="ghost small" id="share-wa">Share on WhatsApp</button></div></div>` : ""}
+      ${rep.recovered ? greylightTeaser("after") : ""}
     </main>
     <footer class="bar">
       <p class="bar-text">When you press Done, the files you didn't choose are removed from G-Rescue's temporary folder.</p>
       <div class="actions">${rep.recovered ? `<button class="ghost" id="open">Open folder</button>` : ""}<button class="primary" id="done">Done</button></div>
     </footer>`;
+    bindTeasers(app);
     app.querySelector("#open")?.addEventListener("click", async () => {
       if (!inApp) return;
       const { openPath } = await import("@tauri-apps/plugin-opener");

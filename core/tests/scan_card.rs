@@ -49,7 +49,7 @@ fn recovers_deleted_and_formatted_card() {
 
         let work = tmp.join(format!("work-{lose}"));
         let mut events = vec![];
-        run_scan(&ScanRequest { source: img_s, source_mounts: &[], quick_sources: &[], work_dir: &work, engines: &engines }, &StopFlag::default(), |e| events.push(e)).unwrap();
+        run_scan(&ScanRequest { source: img_s, source_mounts: &[], quick_sources: &[], work_dir: &work, engines: &engines, groups: &[] }, &StopFlag::default(), |e| events.push(e)).unwrap();
 
         let mut got = std::collections::HashSet::new();
         for e in &events {
@@ -71,6 +71,15 @@ fn recovers_deleted_and_formatted_card() {
             assert!(named > 0, "quick scan found no named files in DCIM");
         }
     }
+    // Asking for photos only brings back photos only.
+    let img = tmp.join("format.img");
+    let work = tmp.join("work-photos");
+    let mut events = vec![];
+    let groups = [grescue_core::scan::FileGroup::Photo];
+    run_scan(&ScanRequest { source: img.to_str().unwrap(), source_mounts: &[], quick_sources: &[], work_dir: &work, engines: &engines, groups: &groups }, &StopFlag::default(), |e| events.push(e)).unwrap();
+    let found: Vec<_> = events.iter().filter_map(|e| if let ScanEvent::Found { file } = e { Some(file) } else { None }).collect();
+    assert!(!found.is_empty(), "photos-only scan found nothing");
+    assert!(found.iter().all(|f| f.group == grescue_core::scan::FileGroup::Photo), "photos-only scan returned other types");
     let _ = std::fs::remove_dir_all(&tmp);
 }
 

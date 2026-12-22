@@ -11,7 +11,7 @@
 //! shows progress. To stop, the window creates a `STOP` file; the runner sees
 //! it within a fraction of a second and ends the engines.
 
-use crate::scan::{run_scan, Engines, QuickSource, ScanEvent, ScanRequest, StopFlag};
+use crate::scan::{run_scan, Engines, FileGroup, QuickSource, ScanEvent, ScanRequest, StopFlag};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
@@ -42,6 +42,9 @@ pub struct ScanJob {
     /// its lost files are being read. It is mounted again afterwards.
     #[serde(default)]
     pub unmount: Option<String>,
+    /// What the person wants back. Empty: everything.
+    #[serde(default)]
+    pub groups: Vec<FileGroup>,
 }
 
 /// Writes the job into its working folder and returns the job file's path.
@@ -92,7 +95,7 @@ pub fn run_job_file(job_path: &Path) -> i32 {
 
     let engines = Engines { photorec: job.photorec.clone(), fls: job.fls.clone(), icat: job.icat.clone() };
     let unmounted = job.unmount.as_deref().map(unmount).unwrap_or(false);
-    let req = ScanRequest { source: &job.source, source_mounts: &job.source_mounts, quick_sources: &job.quick_sources, work_dir: &job.work_dir, engines: &engines };
+    let req = ScanRequest { source: &job.source, source_mounts: &job.source_mounts, quick_sources: &job.quick_sources, work_dir: &job.work_dir, engines: &engines, groups: &job.groups };
     let code = match run_scan(&req, &stop, |e| write(&e)) {
         Ok(()) => 0,
         Err(e) => {

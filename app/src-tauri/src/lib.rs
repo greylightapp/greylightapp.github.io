@@ -3,9 +3,9 @@
 mod account;
 mod update;
 
-use grescue_core::recover::{discard_scan as core_discard, recover, RecoverReport};
+use grescue_core::recover::{discard_scan as core_discard, recover_with_progress, RecoverReport};
 use grescue_core::runner::{request_stop, write_job, EventTail, ScanJob};
-use grescue_core::scan::{FoundFile, QuickSource, ScanEvent};
+use grescue_core::scan::{FileGroup, FoundFile, QuickSource, ScanEvent};
 use grescue_core::usage::{Usage, FREE_LIMIT_BYTES};
 use grescue_core::{list_drives as core_list_drives, Drive};
 use std::path::{Path, PathBuf};
@@ -179,7 +179,7 @@ impl Drop for ScanSlot {
 /// Starts a scan of one drive and streams its events to the window.
 /// Returns the working folder, which identifies the scan.
 #[tauri::command]
-async fn start_scan(app: AppHandle, drive: Drive, on_event: Channel<ScanEvent>) -> Result<String, String> {
+async fn start_scan(app: AppHandle, drive: Drive, groups: Option<Vec<FileGroup>>, on_event: Channel<ScanEvent>) -> Result<String, String> {
     {
         let mut busy = SCANNING.lock().unwrap();
         if busy.contains(&drive.device_path) {
@@ -212,6 +212,7 @@ async fn start_scan(app: AppHandle, drive: Drive, on_event: Channel<ScanEvent>) 
         owner_gid,
         quick_sources: quick_sources(&drive),
         unmount,
+        groups: groups.unwrap_or_default(),
     };
     let job_path = write_job(&job).map_err(|e| format!("Couldn't prepare the scan folder: {e}"))?;
 
@@ -282,13 +283,29 @@ fn default_destination(app: AppHandle, label: String) -> Result<String, String> 
     Ok(recovery_root(&app)?.join(format!("Recovered {safe}")).to_string_lossy().to_string())
 }
 
-/// Moves the chosen files to the destination, sorted by type.
+/// Moves the chosen files to the destination, sorted by type, telling the
+/// window how many are done (and the type of the next one) as it goes.
+#[derive(Clone, serde::Serialize)]
+struct RecoverProgress {
+    done: usize,
+    total: usize,
+    group: FileGroup,
+}
+
 #[tauri::command]
-async fn recover_files(app: AppHandle, files: Vec<FoundFile>, destination: String) -> Result<RecoverReport, String> {
+async fn recover_files(app: AppHandle, files: Vec<FoundFile>, destination: String, on_progress: Channel<RecoverProgress>) -> Result<RecoverReport, String> {
     let up = usage_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut u = Usage::load(&up);
-        let rep = recover(&files, Path::new(&destination), &mut u);
+        let total = files.len();
+        let mut last = std::time::Instant::now() - Duration::from_secs(1);
+        let rep = recover_with_progress(&files, Path::new(&destination), &mut u, |done, f| {
+            // A few updates a second is plenty for the animation.
+            if last.elapsed() >= Duration::from_millis(60) {
+                let _ = on_progress.send(RecoverProgress { done, total, group: f.group });
+                last = std::time::Instant::now();
+            }
+        });
         u.save(&up).map_err(|e| e.to_string())?;
         Ok(rep)
     })

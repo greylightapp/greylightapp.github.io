@@ -53,8 +53,14 @@ pub fn display_name(f: &FoundFile) -> String {
 
 /// Moves `files` into `destination`, sorted by type. Never touches the card.
 pub fn recover(files: &[FoundFile], destination: &Path, usage: &mut Usage) -> RecoverReport {
+    recover_with_progress(files, destination, usage, |_, _| {})
+}
+
+/// As [`recover`], telling `progress` before each file: how many are done, and which comes next.
+pub fn recover_with_progress(files: &[FoundFile], destination: &Path, usage: &mut Usage, mut progress: impl FnMut(usize, &FoundFile)) -> RecoverReport {
     let mut rep = RecoverReport { destination: destination.to_path_buf(), recovered: 0, recovered_bytes: 0, failed: vec![], over_limit: 0, used_bytes_after: 0 };
-    for f in files {
+    for (i, f) in files.iter().enumerate() {
+        progress(i, f);
         if usage.used_bytes + f.size_bytes > FREE_LIMIT_BYTES {
             rep.over_limit += 1;
             continue;
