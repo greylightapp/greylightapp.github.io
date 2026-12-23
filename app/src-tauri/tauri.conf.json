@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "G-Rescue",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "identifier": "app.greylight.grescue",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "G-Rescue",
+        "title": "G-Rescue by Greylight",
         "width": 1100,
         "height": 760,
         "minWidth": 720,
@@ -47,9 +47,9 @@
       "engines/": "engines/"
     },
     "category": "Utility",
-    "shortDescription": "Free data recovery for creatives",
-    "longDescription": "G-Rescue finds lost photos, videos and design files on memory cards, USB drives and hard drives. Free, by Greylight.",
-    "copyright": "Greylight. Licensed under GPL-3.0-or-later.",
+    "shortDescription": "G-Rescue by Greylight: free data recovery for creatives",
+    "longDescription": "G-Rescue by Greylight finds lost photos, videos and design files on memory cards, USB drives and hard drives. Free. Created by Taha Kota.",
+    "copyright": "Created and owned by Taha Kota. G-Rescue by Greylight. Licensed under GPL-3.0-or-later.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

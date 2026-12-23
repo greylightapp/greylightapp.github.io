@@ -11,7 +11,7 @@ export function showSplash(ready: Promise<unknown>): Promise<void> {
   const el = document.createElement("div");
   el.className = "splash";
   el.setAttribute("role", "status");
-  el.setAttribute("aria-label", "Opening G-Rescue");
+  el.setAttribute("aria-label", "Opening G-Rescue by Greylight");
   el.innerHTML = `
     <div class="splash-card">
       <svg class="splash-mark" viewBox="0 0 200 200" width="132" height="132" aria-hidden="true">
@@ -27,6 +27,7 @@ export function showSplash(ready: Promise<unknown>): Promise<void> {
         <circle class="sp-ring" cx="104" cy="100" r="16" fill="none" stroke="${light ? "#141416" : "#fff"}" stroke-width="2"/>
       </svg>
       <div class="splash-name" aria-hidden="true">${"G-Rescue".split("").map((c, i) => `<span style="--i:${i}">${c}</span>`).join("")}</div>
+      <p class="splash-by">by Greylight</p>
       <p class="splash-tag">Deleted isn't gone.</p>
       <div class="splash-load"><i></i></div>
     </div>`;

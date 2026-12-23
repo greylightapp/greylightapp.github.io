@@ -421,3 +421,25 @@ main.enter .kinds li { animation: rise .5s calc(.12s + var(--i) * .05s) var(--ou
 .strip .new { animation: ph-in .45s var(--out, cubic-bezier(.2,.8,.2,1)) both; }
 @keyframes ph-in { from { opacity: 0; transform: scale(.85) translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .strip .new, .thumb.loading, .strip .loading .img { animation: none; } }
+
+/* ---- G-Rescue by Greylight: wordmark, About ---- */
+.wordmark { display: inline-flex; align-items: baseline; gap: 0; }
+.wordmark .by { font: 500 12px/1 Inter, sans-serif; letter-spacing: 0; color: var(--muted); margin-left: 8px; }
+.about-btn { font-size: 13px; }
+.splash-by { margin: 6px 0 0; font: 500 13px Inter, sans-serif; color: var(--muted); letter-spacing: .02em; opacity: 0; animation: sp-up .55s 1s var(--out) forwards; }
+.gate-by { margin: -6px 0 10px; color: var(--muted); font-size: 13px; letter-spacing: .02em; }
+.about-dialog { width: min(520px, 100%); background: var(--panel, var(--ink)); border: 1px solid var(--line); border-radius: 22px; padding: 30px; box-shadow: 0 40px 100px -30px rgba(0,0,0,.7); }
+.about-head { display: flex; gap: 18px; align-items: center; }
+.about-head h2 { margin: 0; font: 600 26px/1.1 Sora, Inter, sans-serif; letter-spacing: -.02em; }
+.about-head h2 span { display: block; margin-top: 4px; font: 500 14px Inter, sans-serif; color: var(--muted); letter-spacing: 0; }
+.about-ver { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.about-lead { margin: 20px 0 16px; }
+.about-facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.about-facts div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.about-facts dt { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.about-facts dd { margin: 4px 0 0; font: 600 15px Sora, Inter, sans-serif; }
+.about-credit { margin: 20px 0 16px; display: flex; flex-direction: column; gap: 4px; }
+.about-credit .sig { font: 600 28px/1 Sora, Inter, sans-serif; letter-spacing: -.03em; background: linear-gradient(92deg, #ffd24a, #ff9f43); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.about-credit span:last-child { font-size: 13px; color: var(--muted); }
+.about-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.about-fine { margin: 18px 0 0; font-size: 12px; color: var(--muted); }

@@ -5,6 +5,7 @@ import "@fontsource/sora/600.css";
 import "./styles.css";
 
 import { mark } from "./logo";
+import { ABOUT_BTN, openAbout } from "./about";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
 import { Update, checkUpdate, noteProblem, openLink, reportProblem } from "./support";
@@ -85,6 +86,7 @@ function chosenPhrase(): string {
 const GL_CHIP = `<button class="gl-chip" id="gl-chip" type="button"><i></i>Greylight<span>coming soon</span></button>`;
 document.addEventListener("click", (e) => {
   if ((e.target as HTMLElement).closest?.("#gl-chip")) openTeaserPopup();
+  if ((e.target as HTMLElement).closest?.("#about-btn")) openAbout();
 });
 let reviewing = false;
 let account: Account | null = null;
@@ -141,6 +143,7 @@ function renderSignIn(): void {
   app.innerHTML = `<main class="gate">
     ${mark(88, theme)}
     <h1>Welcome to G-Rescue</h1>
+    <p class="gate-by">by Greylight · created by Taha Kota</p>
     <p class="lead">Free data recovery for photographers, videographers and designers. Sign in once to start.</p>
     ${signInError ? `<p class="note warn" role="alert">${WARN}<span>${esc(signInError)}</span></p>` : ""}
     <button class="primary google" id="google" ${signingIn ? "disabled" : ""}>${signingIn ? "Finish signing in in your browser…" : "Continue with Google"}</button>
@@ -218,9 +221,10 @@ function render(): void {
 
   app.innerHTML = `
   <header class="top">
-    <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div>
+    <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div>
     <div class="top-actions">
       ${GL_CHIP}
+      ${ABOUT_BTN}
       ${homeStep === "where" ? `<button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>` : ""}
       ${account ? `<details class="acct"><summary class="ghost" aria-label="Account: ${esc(account.name)}">${esc(account.name.split(" ")[0] || account.email)}</summary>
         <div class="menu"><p class="who">${esc(account.name)}<br><span>${esc(account.email)}</span></p>
@@ -265,7 +269,7 @@ function render(): void {
 }
 
 function header(theme: "dark" | "light"): string {
-  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue</span></div><div class="top-actions">${GL_CHIP}</div></header>`;
+  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div><div class="top-actions">${GL_CHIP}${ABOUT_BTN}</div></header>`;
 }
 
 function tooFast(st: ScanState): boolean {

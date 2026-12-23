@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>G-Rescue: free photo, video and file recovery</title>
+<title>G-Rescue by Greylight: free photo, video and file recovery</title>
 <meta name="google-site-verification" content="gi4s33TEaYIm8jwzHzLsx5P2arqfbf3fta7OzoJnpto" />
-  <meta name="description" content="G-Rescue recovers deleted and formatted photos, RAW files, videos and design files from SD cards, SSDs, hard drives and USB drives. Free, up to 1 TB per person. For Mac and Windows.">
-<meta property="og:title" content="G-Rescue: get back the photos you thought were gone">
-<meta property="og:description" content="Free data recovery for photographers, videographers and designers. Mac and Windows.">
+<meta name="description" content="G-Rescue by Greylight recovers deleted and formatted photos, RAW files, videos and design files from SD cards, SSDs, hard drives and USB drives. Free, up to 1 TB per person, for Mac and Windows. Created by Taha Kota.">
+<meta name="author" content="Taha Kota">
+<meta property="og:title" content="G-Rescue by Greylight: get back the photos you thought were gone">
+<meta property="og:description" content="Free data recovery for photographers, videographers and designers. Mac and Windows. Created by Taha Kota.">
 <meta property="og:image" content="https://g-rescue.web.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -17,9 +18,12 @@
 <link rel="preload" href="fonts/sora-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="story.css">
 <script>document.documentElement.classList.add("js")</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"G-Rescue","alternateName":"G-Rescue by Greylight","operatingSystem":"macOS, Windows","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Taha Kota"},"publisher":{"@type":"Organization","name":"Greylight"},"url":"https://g-rescue.web.app/"}</script>
 </head>
 <body>
+<div class="progressline" aria-hidden="true"></div>
 
 <header class="nav" id="nav">
   <div class="wrap">
@@ -28,8 +32,9 @@
       G-Rescue <small>by Greylight</small>
     </a>
     <nav>
-      <a href="/install">Install guide</a>
-      <a href="/recover">How to recover</a>
+      <a href="#watch">Watch</a>
+      <a href="#how">How it works</a>
+      <a href="#which">Which download?</a>
       <a href="#faq">Questions</a>
       <a class="pill" href="#download">Download free</a>
     </nav>
@@ -37,15 +42,16 @@
 </header>
 
 <main>
+<!-- ============ HERO ============ -->
 <div class="hero" id="download">
   <div class="wrap">
     <div>
-      <span class="tag"><i></i>Free · Public beta · Mac and Windows</span>
+      <span class="tag"><i></i>G-Rescue by Greylight · Free for Mac and Windows</span>
       <h1>Get back the photos <em>you thought were gone.</em></h1>
-      <p class="lead">G-Rescue finds deleted and formatted photos, RAW files, videos and design files on SD cards, SSDs, hard drives and USB drives, then saves them back to your computer. Free, up to 1 TB per person.</p>
+      <p class="lead">Deleted a folder? Formatted the wrong card? G-Rescue looks through your card or drive, shows you what it can bring back, and saves it safely to your computer. No tech skills needed.</p>
       <div class="cta">
         <a class="btn primary" data-os="mac" href="/download/mac-apple">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.36 12.8c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.19-1.73-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.74 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.31-3.54zM14.17 6.33c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.36 12.8c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.19-1.73-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.74 2.21 1.1-.04 1.520-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.31-3.54zM14.17 6.33c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.980-.5 2.59-1.23z"/></svg>
           <span>Download for Mac<small>Apple chip (M1 and newer)</small></span>
         </a>
         <a class="btn" data-os="win" href="/download/windows">
@@ -53,39 +59,150 @@
           <span>Download for Windows<small>Windows 10 and 11</small></span>
         </a>
       </div>
-      <p class="alt">Other versions: <a href="/download/mac-intel">Mac with Intel chip</a><a href="/download/windows-arm">Windows on ARM</a></p>
-      <p class="alt" style="margin-top:6px">New to it? Watch the <a href="/install">2-minute install guide</a> and <a href="/recover">how to recover</a>.</p>
+      <p class="alt">Other versions: <a href="/download/mac-intel">Mac with Intel chip</a><a href="/download/windows-arm">Windows on ARM</a> · <a href="#which">Not sure which one?</a></p>
+      <ul class="trust" aria-label="Why people trust it">
+        <li><b>100%</b> free</li>
+        <li><b>1 TB</b> per person</li>
+        <li><b>0</b> files uploaded</li>
+        <li><b>3</b> simple steps</li>
+      </ul>
     </div>
 
-    <div class="shot" aria-hidden="true">
-      <div class="bar"><b></b><b></b><b></b></div>
-      <div class="body">
-        <div class="k">Deep scan · SD card 64 GB</div>
-        <div class="big">2,481 files found</div>
-        <div class="sub">1,904 photos · 412 RAW · 131 videos · 34 design files</div>
-        <div class="prog"><i></i></div>
-        <div class="grid6">
-          <div data-x="IMG_4821.JPG"></div><div data-x="DSC09312.ARW"></div><div data-x="C0042.MP4"></div>
-          <div data-x="IMG_4822.JPG"></div><div data-x="_MG_1190.CR2"></div><div data-x="poster.psd"></div>
+    <div class="stage" aria-hidden="true">
+      <div class="orbit">
+        <span class="chip c1">RAW · CR3</span><span class="chip c2">4K · MOV</span><span class="chip c3">PSD</span><span class="chip c4">JPG</span><span class="chip c5">NEF</span>
+      </div>
+      <div class="shot">
+        <div class="bar"><b></b><b></b><b></b><span>G-Rescue by Greylight</span></div>
+        <div class="body">
+          <div class="k">Deep scan · SD card 64 GB</div>
+          <div class="big">2,481 files found</div>
+          <div class="sub">1,904 photos · 412 RAW · 131 videos · 34 design files</div>
+          <div class="prog"><i></i></div>
+          <div class="grid6">
+            <div data-x="IMG_4821.JPG"></div><div data-x="DSC09312.ARW"></div><div data-x="C0042.MP4"></div>
+            <div data-x="IMG_4822.JPG"></div><div data-x="_MG_1190.CR2"></div><div data-x="poster.psd"></div>
+          </div>
         </div>
       </div>
+      <div class="floatcard fc1"><i class="ok"></i><span><b>Wedding_0412.CR3</b>Recovered · 24.6 MB</span></div>
+      <div class="floatcard fc2"><i class="ok"></i><span><b>Drone_shot.MP4</b>Recovered · 1.2 GB</span></div>
     </div>
+  </div>
+  <a class="scrollcue" href="#watch" aria-label="Scroll down"><span></span></a>
+</div>
+
+<!-- ============ MARQUEE BAND ============ -->
+<div class="band" aria-hidden="true">
+  <div class="band-track">
+    <span>Formatted card</span><i>✦</i><span>Deleted folder</span><i>✦</i><span>"Card error" on the camera</span><i>✦</i><span>Emptied the Trash</span><i>✦</i><span>Drive not showing photos</span><i>✦</i><span>Lost wedding shoot</span><i>✦</i>
+    <span>Formatted card</span><i>✦</i><span>Deleted folder</span><i>✦</i><span>"Card error" on the camera</span><i>✦</i><span>Emptied the Trash</span><i>✦</i><span>Drive not showing photos</span><i>✦</i><span>Lost wedding shoot</span><i>✦</i>
   </div>
 </div>
 
-<section id="how">
-  <div class="wrap">
-    <p class="eyebrow">How it works</p>
-    <h2>Three steps. G-Rescue does the hard part.</h2>
-    <p class="intro">No settings to learn. Say what you lost and pick the drive, and G-Rescue runs a quick scan and a deep scan for you, then shows everything it found. <a href="/recover">Watch the full recovery</a>.</p>
-    <div class="steps">
-      <div class="step"><h3>Plug in the card or drive</h3><p>Stop using it first. Every new photo can overwrite one you want back.</p></div>
-      <div class="step"><h3>Choose what you lost, then scan</h3><p>Photos, RAW, videos or everything. G-Rescue reads the card without changing it. A card can take a few minutes; a large drive can take hours.</p></div>
-      <div class="step"><h3>Pick and recover</h3><p>Preview what was found, keep what you want, and G-Rescue saves it to your computer, sorted into folders.</p></div>
+<!-- ============ WATCH ============ -->
+<section id="watch" class="watch">
+  <div class="wrap watch-grid">
+    <div>
+      <p class="eyebrow">See it in 25 seconds</p>
+      <h2>Formatted the card with the whole shoot on it? <span class="hl">Don't panic.</span></h2>
+      <p class="intro">When a card is deleted or formatted, your photos usually aren't wiped straight away. They sit there, hidden, until something new is saved on top of them. G-Rescue finds them before that happens.</p>
+      <ul class="ticks">
+        <li>Works with cards from any camera or drone</li>
+        <li>Finds RAW photos, 4K video and design files</li>
+        <li>Shows you previews before you save anything</li>
+      </ul>
+    </div>
+    <div class="phone">
+      <div class="phone-frame">
+        <video id="reel" src="media/g-rescue-reel.mp4" poster="media/reel-poster.jpg" preload="none" playsinline aria-label="G-Rescue explainer video, 25 seconds"></video>
+        <button class="play-btn" type="button" aria-label="Play the video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+      </div>
+      <p class="phone-cap">Sound on 🔊</p>
     </div>
   </div>
 </section>
 
+<!-- ============ OH NO MOMENTS ============ -->
+<section id="moments">
+  <div class="wrap">
+    <p class="eyebrow">Sound familiar?</p>
+    <h2>Every creative has an "oh no" moment. G-Rescue is for that.</h2>
+    <p class="intro">Pick the one that happened to you. The answer is the same: stop using the card, then let G-Rescue look.</p>
+    <div class="moments">
+      <article class="moment"><div class="ill"><svg viewBox="0 0 120 90"><rect x="35" y="14" width="50" height="62" rx="6" class="s"/><path d="M73 14l12 12" class="s"/><rect x="43" y="22" width="6" height="12" rx="1" class="f"/><rect x="53" y="22" width="6" height="12" rx="1" class="f"/><rect x="63" y="22" width="6" height="12" rx="1" class="f"/><path class="x" d="M48 50l24 16M72 50L48 66"/></svg></div><h3>I formatted the wrong card</h3><p>Formatting only clears the card's list of files. The photos are usually still there. Use <b>deep scan</b>.</p></article>
+      <article class="moment"><div class="ill"><svg viewBox="0 0 120 90"><path d="M30 30h22l6 7h32v38H30z" class="s"/><path class="fly" d="M60 50l10-10M70 40v8M70 40h-8"/></svg></div><h3>I deleted a folder by mistake</h3><p>Deleted files leave their names behind for a while. <b>Quick scan</b> often brings them back with their names.</p></article>
+      <article class="moment"><div class="ill"><svg viewBox="0 0 120 90"><rect x="28" y="20" width="64" height="44" rx="8" class="s"/><circle cx="60" cy="42" r="12" class="s"/><path class="warn" d="M60 34v9M60 48v1"/></svg></div><h3>My camera says "card error"</h3><p>Don't press format on the camera. Put the card in a reader and scan it with G-Rescue first.</p></article>
+      <article class="moment"><div class="ill"><svg viewBox="0 0 120 90"><rect x="26" y="18" width="68" height="44" rx="5" class="s"/><path d="M18 70h84" class="s"/><path class="q" d="M53 33a7 7 0 1 1 9 7c-2 1-2 2-2 4M60 50v1"/></svg></div><h3>My drive stopped showing photos</h3><p>External drives, SSDs and USB sticks work too. G-Rescue only reads them, it never changes them.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GOLDEN RULE ============ -->
+<section id="rule" class="rule">
+  <div class="wrap rule-grid">
+    <div>
+      <p class="eyebrow">The one rule</p>
+      <h2>Stop using the card. <span class="hl">Right now.</span></h2>
+      <p class="intro">Every new photo you take, or file you copy, can land on top of the ones you want back. Once something is written over a lost photo, nobody can recover it. So put the card away and scan it as soon as you can.</p>
+    </div>
+    <div class="cells" aria-hidden="true">
+      <div class="cells-grid"></div>
+      <div class="cells-legend"><span><i class="lost"></i>Lost, but still there</span><span><i class="new"></i>New photo written over it</span><span><i class="saved"></i>Saved by G-Rescue</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS (interactive) ============ -->
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>Four simple screens. G-Rescue does the hard part.</h2>
+    <p class="intro">No settings to learn. Here's exactly what you'll see. <a href="/recover">Watch the full recovery guide</a>.</p>
+    <div class="flow" data-flow>
+      <ol class="flow-tabs" role="tablist">
+        <li><button role="tab" aria-selected="true" data-i="0"><span class="n">1</span><span><b>Choose what you lost</b>Photos, RAW, videos or everything</span><i class="bar"></i></button></li>
+        <li><button role="tab" aria-selected="false" data-i="1"><span class="n">2</span><span><b>Pick the card or drive</b>G-Rescue lists everything plugged in</span><i class="bar"></i></button></li>
+        <li><button role="tab" aria-selected="false" data-i="2"><span class="n">3</span><span><b>Let it search</b>Previews appear as files are found</span><i class="bar"></i></button></li>
+        <li><button role="tab" aria-selected="false" data-i="3"><span class="n">4</span><span><b>Recover what you want</b>Saved to Downloads, sorted into folders</span><i class="bar"></i></button></li>
+      </ol>
+      <div class="flow-screen">
+        <div class="win"><div class="bar"><b></b><b></b><b></b><span>G-Rescue by Greylight</span></div>
+          <div class="frames">
+            <img class="on" src="guide/app-what-selected.webp" alt="Step 1: G-Rescue asks what you want to get back, with Photos and RAW photos chosen" width="1650" height="1080" loading="lazy">
+            <img src="guide/app-home-selected.webp" alt="Step 2: G-Rescue lists the cards and drives, with a SanDisk card chosen" width="1650" height="1080" loading="lazy">
+            <img src="guide/app-scan-deep.webp" alt="Step 3: G-Rescue searching the card and counting the files found" width="1650" height="1080" loading="lazy">
+            <img src="guide/app-review.webp" alt="Step 4: G-Rescue showing previews of found files to recover" width="1650" height="1080" loading="lazy">
+          </div>
+          <span class="cursor" aria-hidden="true"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ INSIDE THE CARD ============ -->
+<section id="inside">
+  <div class="wrap">
+    <p class="eyebrow">What G-Rescue does for you</p>
+    <h2>Two searches, one button.</h2>
+    <p class="intro">You don't have to choose. G-Rescue runs both, one after the other.</p>
+    <div class="scans">
+      <div class="scan-card">
+        <div class="scan-vis quick" aria-hidden="true"><span>IMG_4821.JPG</span><span>IMG_4822.JPG</span><span class="del">IMG_4823.JPG</span><span>IMG_4824.JPG</span><span class="del">IMG_4825.JPG</span></div>
+        <h3>Quick scan · seconds to minutes</h3>
+        <p>Reads the card's list of files and finds the ones marked "deleted". They come back <b>with their original names</b>.</p>
+      </div>
+      <div class="scan-card">
+        <div class="scan-vis deep" aria-hidden="true"><i></i></div>
+        <h3>Deep scan · minutes to hours</h3>
+        <p>Reads every single part of the card, looking for the patterns photos and videos are made of. Finds files <b>even after a format</b>. Names come back as numbers, like f1234.jpg.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
 <section id="features">
   <div class="wrap">
     <p class="eyebrow">Made for creative work</p>
@@ -95,30 +212,57 @@
       <div class="feat"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><h3>Camera RAW files</h3><p>Canon, Nikon, Sony, Fujifilm, Panasonic and Olympus RAW, plus DNG, with previews before you recover.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><h3>Videos and audio</h3><p>MP4, MOV and more from cameras, drones and phones, plus audio recordings.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><h3>Design files</h3><p>Photoshop, Illustrator, PDF and image exports, found by their contents, not just their names.</p></div>
-      <div class="feat"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><h3>Quick scan and deep scan</h3><p>Quick scan brings back recently deleted files with their names. Deep scan finds files after a format.</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><h3>Live previews</h3><p>See thumbnails of photos and videos while the search runs, and before you choose what to keep.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3>Your files stay with you</h3><p>Scanning and recovery happen on your computer. Photos and file names are never uploaded.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg><h3>Safe for the card</h3><p>G-Rescue only reads the drive you scan, and never saves recovered files back onto it.</p></div>
     </div>
     <div class="formats">
-      <span>JPG</span><span>PNG</span><span>TIFF</span><span>CR2</span><span>NEF</span><span>ARW</span><span>RAF</span><span>DNG</span><span>ORF</span><span>RW2</span><span>MP4</span><span>MOV</span><span>AVI</span><span>WAV</span><span>MP3</span><span>PSD</span><span>AI</span><span>PDF</span><span>and hundreds more</span>
+      <span>JPG</span><span>PNG</span><span>HEIC</span><span>TIFF</span><span>CR2</span><span>CR3</span><span>NEF</span><span>ARW</span><span>RAF</span><span>DNG</span><span>ORF</span><span>RW2</span><span>MP4</span><span>MOV</span><span>MXF</span><span>AVI</span><span>WAV</span><span>MP3</span><span>PSD</span><span>AI</span><span>INDD</span><span>PDF</span><span>and many more</span>
     </div>
   </div>
 </section>
 
+<!-- ============ DEVICES ============ -->
 <section id="devices">
   <div class="wrap">
     <p class="eyebrow">What it can recover from</p>
     <h2>Cards, drives and laptops today. Phones next.</h2>
-    <p class="intro">Install G-Rescue on a Mac or Windows computer and connect what you want to recover from.</p>
+    <p class="intro">Install G-Rescue on a Mac or Windows computer, then connect what you want to recover from. A cheap USB card reader is all you need for camera cards.</p>
     <div class="devices">
-      <div class="dev"><span class="st on">Available</span><h3>SD and memory cards</h3><p>SD, microSD, CFexpress and CompactFlash, through any card reader.</p></div>
-      <div class="dev"><span class="st on">Available</span><h3>External drives</h3><p>Hard drives, SSDs and USB sticks.</p></div>
-      <div class="dev"><span class="st on">Available</span><h3>Laptop drives</h3><p>Deleted files on your Mac or PC. Best results the sooner you scan.</p></div>
-      <div class="dev"><span class="st">Coming next</span><h3>Phones</h3><p>Android phones are next. For iPhone, follow our <a href="/iphone">free step-by-step guide</a>.</p></div>
+      <div class="dev"><div class="devicon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M14 6h16l6 6v30H14z"/><path d="M19 10v6M23 10v6M27 10v6"/></svg></div><span class="st on">Available</span><h3>SD and memory cards</h3><p>SD, microSD, CFexpress and CompactFlash, through any card reader.</p></div>
+      <div class="dev"><div class="devicon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="12" y="6" width="24" height="36" rx="5"/><circle cx="24" cy="34" r="2"/></svg></div><span class="st on">Available</span><h3>External drives</h3><p>Hard drives, SSDs and USB sticks.</p></div>
+      <div class="dev"><div class="devicon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="9" y="10" width="30" height="20" rx="3"/><path d="M5 36h38"/></svg></div><span class="st on">Available</span><h3>Laptop drives</h3><p>Deleted files on your Mac or PC. Best results the sooner you scan.</p></div>
+      <div class="dev"><div class="devicon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="15" y="5" width="18" height="38" rx="4"/><path d="M22 38h4"/></svg></div><span class="st">Coming next</span><h3>Phones</h3><p>Android phones are next. For iPhone, follow our <a href="/iphone">free step-by-step guide</a>.</p></div>
     </div>
   </div>
 </section>
 
+<!-- ============ WHICH DOWNLOAD ============ -->
+<section id="which">
+  <div class="wrap">
+    <p class="eyebrow">For beginners</p>
+    <h2>Which download do I need?</h2>
+    <p class="intro">Answer two quick questions. We'll give you the right file.</p>
+    <div class="picker" data-picker>
+      <div class="q">
+        <p class="q-title"><span>1</span> What kind of computer do you have?</p>
+        <div class="opts"><button type="button" data-os="mac">Mac</button><button type="button" data-os="win">Windows PC</button></div>
+      </div>
+      <div class="q q2" hidden>
+        <p class="q-title"><span>2</span> <span class="q2-text"></span></p>
+        <div class="how-check"></div>
+        <div class="opts opts2"></div>
+      </div>
+      <div class="answer" hidden aria-live="polite">
+        <p class="a-text"></p>
+        <a class="btn primary a-btn" href="#"><span>Download<small></small></span></a>
+        <button type="button" class="link restart">Start again</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FIRST OPEN ============ -->
 <section id="first-open">
   <div class="wrap">
     <p class="eyebrow">Opening it the first time</p>
@@ -129,6 +273,7 @@
         <li>Open the downloaded file and drag <b>G-Rescue</b> into <b>Applications</b>.</li>
         <li>Open G-Rescue. If macOS says it can't check it, press <b>Done</b>.</li>
         <li>Open <b>System Settings › Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b>.</li>
+        <li>In <b>Privacy &amp; Security › Full Disk Access</b>, turn on <b>G-Rescue</b>. G-Rescue shows you how.</li>
         <li>When you scan, enter your Mac password. G-Rescue needs it to read the card.</li>
       </ol></div>
       <div><h3>On Windows</h3><ol>
@@ -141,24 +286,61 @@
   </div>
 </section>
 
+<!-- ============ GLOSSARY ============ -->
+<section id="words">
+  <div class="wrap">
+    <p class="eyebrow">New to this?</p>
+    <h2>A few words, explained simply.</h2>
+    <p class="intro">You don't need to know any of this to use G-Rescue. It just helps.</p>
+    <div class="words">
+      <div class="word"><h3>Format</h3><p>Clearing a card so it looks empty. It removes the list of files, but usually not the photos themselves.</p></div>
+      <div class="word"><h3>RAW file</h3><p>The original, unedited photo from your camera (like .CR3, .NEF or .ARW). Bigger than a JPG, and the one you most want back.</p></div>
+      <div class="word"><h3>Overwritten</h3><p>When something new is saved where a lost file was. That file can't be recovered anymore.</p></div>
+      <div class="word"><h3>Card reader</h3><p>A small USB gadget you slide your camera card into, so your computer can read it.</p></div>
+      <div class="word"><h3>Recovery folder</h3><p>Where G-Rescue saves what it brings back: <b>Downloads › G-Rescue Recovery</b>, sorted into Photos, RAW, Videos and more.</p></div>
+      <div class="word"><h3>1 TB</h3><p>About 40,000 RAW photos or 200 hours of HD video. That's how much each person can recover for free.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
 <section id="faq">
   <div class="wrap faq">
     <p class="eyebrow">Questions</p>
     <h2>Before you download</h2>
     <details><summary>Is it really free?</summary><p>Yes. No trial, no subscription and no watermarks. Each person can recover up to 1 TB of files for free, which covers thousands of shoots.</p></details>
+    <details><summary>I'm not good with computers. Can I still use it?</summary><p>Yes. G-Rescue asks you two simple questions (what you lost and where it was), then does the rest. The <a href="/install">install guide</a> and <a href="/recover">recovery guide</a> show every screen with animations.</p></details>
     <details><summary>Why do I sign in with Google?</summary><p>Signing in keeps the free 1 TB tied to you, and tells us which countries and computers G-Rescue is used on so we can improve it. We see your name, email, country and how much you've recovered. We never see your files or file names. <a href="/privacy">Read the privacy policy</a>.</p></details>
     <details><summary>Can it recover everything?</summary><p>Not always. If new photos were saved over the old ones, the old ones are gone. Laptop SSDs often wipe deleted files within minutes, so scan as soon as you can. Memory cards and hard drives usually give the best results.</p></details>
     <details><summary>Will it damage my card?</summary><p>No. G-Rescue only reads the drive you scan. Recovered files are always saved to a different drive, never back onto the card.</p></details>
+    <details><summary>How long does a scan take?</summary><p>A small card can take a few minutes. A 128 GB card often takes an hour or more, and a large hard drive can take several hours. You can keep using your computer while it searches, just leave the card plugged in.</p></details>
     <details><summary>Why are the file names different after a deep scan?</summary><p>After a format, the card no longer remembers names, so deep-scan files get new names. Quick scan keeps the original names when it can.</p></details>
+    <details><summary>Where do my recovered files go?</summary><p>Into <b>Downloads › G-Rescue Recovery</b> on your computer, sorted into folders by type. You can pick a different place before you recover.</p></details>
     <details><summary>What about my phone?</summary><p>Android support is next. iPhones don't allow apps to scan their storage, so for iPhone we made a <a href="/iphone">free guide to the places your photos can still be found</a>.</p></details>
-    <details><summary>It's a beta. What does that mean?</summary><p>G-Rescue works, and we're testing it with real cards from real people. If anything goes wrong, email us and we'll fix it quickly.</p></details>
+    <details><summary>Who made G-Rescue?</summary><p>G-Rescue was created by <b>Taha Kota</b>, a photographer, videographer and designer, and is published by Greylight. It's made for photographers, videographers and designers, by one of them.</p></details>
+  </div>
+</section>
+
+<!-- ============ CREATOR ============ -->
+<section id="creator" class="creator">
+  <div class="wrap creator-grid">
+    <div class="sig" aria-hidden="true">
+      <svg viewBox="0 0 420 220"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs>
+        <text class="sig-text" x="8" y="100">Taha</text><text class="sig-text" x="8" y="200">Kota</text></svg>
+    </div>
+    <div>
+      <p class="eyebrow">Made by a creative, for creatives</p>
+      <h2>Created by <span class="hl">Taha Kota.</span></h2>
+      <p class="intro">Taha Kota is a photographer, videographer and designer. He created G-Rescue so that anyone who loses a shoot, a client's files or years of memories can get them back without paying, without uploading anything, and without being a computer expert.</p>
+      <p class="creator-meta"><span>Taha Kota</span> · Owner and creator of G-Rescue · <span>G-Rescue by Greylight</span></p>
+    </div>
   </div>
 </section>
 
 <section class="final">
   <div class="wrap">
     <h2>Lost something? Stop using the card, then scan it.</h2>
-    <p class="intro">Free for Mac and Windows. Up to 1 TB per person.</p>
+    <p class="intro">G-Rescue by Greylight. Free for Mac and Windows. Up to 1 TB per person.</p>
     <div class="cta">
       <a class="btn primary" data-os="mac" href="/download/mac-apple"><span>Download for Mac<small>Apple chip</small></span></a>
       <a class="btn" data-os="win" href="/download/windows"><span>Download for Windows<small>Windows 10 and 11</small></span></a>
@@ -169,7 +351,7 @@
 
 <footer>
   <div class="wrap">
-    <div>G-Rescue by Greylight · Free and open source (GPL). Uses PhotoRec and The Sleuth Kit.</div>
+    <div>G-Rescue by Greylight · Created and owned by <b>Taha Kota</b><br><span class="fine">Free and open source (GPL). Uses PhotoRec and The Sleuth Kit.</span></div>
     <nav><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone guide</a><a href="/privacy">Privacy</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact</a></nav>
   </div>
 </footer>
@@ -188,5 +370,6 @@
   })();
 </script>
 <script src="motion.js" defer></script>
+<script src="story.js" defer></script>
 </body>
 </html>
