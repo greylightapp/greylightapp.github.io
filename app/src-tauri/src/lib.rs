@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use tauri::ipc::Channel;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use tauri::{AppHandle, Manager};
 
 /// Lists every card and drive. Runs off the window's thread so the
@@ -313,15 +314,63 @@ async fn recover_files(app: AppHandle, files: Vec<FoundFile>, destination: Strin
     .map_err(|e| e.to_string())?
 }
 
-/// A JPEG preview for a RAW photo, made from the preview the camera stored inside it.
+/// A small upright JPEG thumbnail of a found file, as a data URL the window can
+/// show at once. Works during the scan too, and for formats the window can't
+/// draw by itself (RAW, TIFF, HEIC, PSD, PDF, videos on a Mac). Only files in
+/// G-Rescue's own recovery folder are read.
 #[tauri::command]
-async fn raw_preview(scan_id: String, path: String) -> Option<String> {
+async fn thumbnail(app: AppHandle, path: String, size: Option<u32>) -> Option<String> {
+    let root = recovery_root(&app).ok()?;
+    let file = PathBuf::from(&path);
+    let real = std::fs::canonicalize(&file).ok()?;
+    let real_root = std::fs::canonicalize(&root).unwrap_or(root);
+    if !real.starts_with(&real_root) {
+        return None;
+    }
+    let max = size.unwrap_or(360).clamp(64, 1024);
     tauri::async_runtime::spawn_blocking(move || {
-        grescue_core::preview::raw_preview(Path::new(&path), &Path::new(&scan_id).join("previews")).map(|p| p.to_string_lossy().to_string())
+        let _slot = ThumbSlot::take();
+        let jpg = grescue_core::preview::thumbnail(&real, max)?;
+        Some(format!("data:image/jpeg;base64,{}", BASE64.encode(jpg)))
     })
     .await
     .ok()
     .flatten()
+}
+
+/// At most three thumbnails are made at once, so a big grid can't swamp the computer.
+struct ThumbSlot;
+static THUMB_SLOTS: (std::sync::Mutex<u32>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
+impl ThumbSlot {
+    fn take() -> Self {
+        let (m, cv) = &THUMB_SLOTS;
+        let mut n = m.lock().unwrap_or_else(|e| e.into_inner());
+        while *n >= 3 {
+            n = cv.wait(n).unwrap_or_else(|e| e.into_inner());
+        }
+        *n += 1;
+        ThumbSlot
+    }
+}
+impl Drop for ThumbSlot {
+    fn drop(&mut self) {
+        let (m, cv) = &THUMB_SLOTS;
+        let mut n = m.lock().unwrap_or_else(|e| e.into_inner());
+        *n = n.saturating_sub(1);
+        cv.notify_one();
+    }
+}
+
+/// Opens a folder in Finder or File Explorer. Only folders, never files or
+/// programs, so the window can't be used to run anything.
+#[tauri::command]
+fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = PathBuf::from(&path);
+    if !p.is_dir() {
+        return Err("That folder doesn't exist any more.".into());
+    }
+    app.opener().open_path(p.to_string_lossy().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Deletes the files the user didn't keep.
@@ -343,7 +392,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, update::check_update, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, raw_preview, discard_scan])
+        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, update::check_update, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, thumbnail, open_folder, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }

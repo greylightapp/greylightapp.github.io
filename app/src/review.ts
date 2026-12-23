@@ -6,6 +6,7 @@ import type { FoundFile, Group } from "./scan";
 import { track } from "./account";
 import { stepper } from "./steps";
 import { bindTeasers, greylightTeaser } from "./teaser";
+import { canThumb, cachedThumb, thumb } from "./thumbs";
 
 export interface RecoverReport {
   destination: string;
@@ -39,21 +40,10 @@ async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-async function fileUrl(path: string): Promise<string> {
-  const { convertFileSrc } = await import("@tauri-apps/api/core");
-  return convertFileSrc(path);
-}
-
 function localStamp(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
-}
-
-// Browser preview: soft gradient tiles stand in for photos.
-function demoThumb(i: number): string {
-  const h = (i * 47) % 360;
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},35%,45%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},40%,20%)"/></linearGradient></defs><rect width="160" height="120" fill="url(#a)"/><circle cx="${40 + (i % 5) * 20}" cy="52" r="22" fill="hsla(${(h + 180) % 360},50%,70%,.55)"/></svg>`)}`;
 }
 
 export async function showReview(ctx: Ctx): Promise<void> {
@@ -70,7 +60,7 @@ export async function showReview(ctx: Ctx): Promise<void> {
   const counts: Record<string, number> = { all: ctx.files.length };
   ctx.files.forEach((f) => (counts[f.group] = (counts[f.group] || 0) + 1));
 
-  const thumbCache = new Map<number, string>();
+  let observer: IntersectionObserver | null = null;
 
   function visible(): number[] {
     const out: number[] = [];
@@ -82,8 +72,8 @@ export async function showReview(ctx: Ctx): Promise<void> {
     const f = ctx.files[i];
     const ext = (f.name.split(".").pop() || "").toUpperCase();
     const on = selected.has(i);
-    const media = f.group === "photo" || f.group === "raw" || f.group === "video"
-      ? `<div class="thumb" data-i="${i}" data-kind="${f.group}"></div>`
+    const media = canThumb(f) || f.group === "video"
+      ? `<div class="thumb loading" data-i="${i}" data-kind="${f.group}"><span>${esc(ext || "FILE")}</span></div>`
       : `<div class="thumb ext"><span>${esc(ext || "FILE")}</span></div>`;
     return `<li><button class="tile${on ? " on" : ""}" data-i="${i}" aria-pressed="${on}" aria-label="${esc(f.name)}, ${formatSize(f.size_bytes)}">
       ${media}
@@ -92,31 +82,45 @@ export async function showReview(ctx: Ctx): Promise<void> {
     </button></li>`;
   }
 
-  async function fillThumbs(): Promise<void> {
+  // Thumbnails load as their tiles scroll into view, a few at a time.
+  function fillThumbs(): void {
+    observer?.disconnect();
     const els = Array.from(app.querySelectorAll<HTMLElement>(".thumb[data-i]"));
-    for (const el of els) {
-      const i = Number(el.dataset.i);
-      const f = ctx.files[i];
-      if (!inApp) { el.style.backgroundImage = `url("${demoThumb(i)}")`; continue; }
-      if (thumbCache.has(i)) { setThumb(el, f, thumbCache.get(i)!); continue; }
-      let src = f.path;
-      if (f.group === "raw") {
-        const p = await call<string | null>("raw_preview", { scanId: ctx.scanId, path: f.path });
-        if (!p) { el.classList.add("ext"); el.innerHTML = `<span>${esc((f.name.split(".").pop() || "RAW").toUpperCase())}</span>`; continue; }
-        src = p;
+    observer = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        observer!.unobserve(en.target);
+        loadThumb(en.target as HTMLElement);
       }
-      const url = await fileUrl(src);
-      thumbCache.set(i, url);
-      if (el.isConnected) setThumb(el, f, url);
+    }, { rootMargin: "400px" });
+    for (const el of els) {
+      const f = ctx.files[Number(el.dataset.i)];
+      const have = cachedThumb(f.path);
+      if (have) setThumb(el, f, have); else observer.observe(el);
     }
   }
 
-  function setThumb(el: HTMLElement, f: FoundFile, url: string): void {
-    if (f.group === "video") {
-      el.innerHTML = `<video src="${url}#t=0.5" muted preload="metadata" playsinline></video><span class="play" aria-hidden="true">▶</span>`;
-    } else {
-      el.style.backgroundImage = `url("${url}")`;
+  async function loadThumb(el: HTMLElement): Promise<void> {
+    const f = ctx.files[Number(el.dataset.i)];
+    const url = canThumb(f) ? await thumb(f) : null;
+    if (!el.isConnected) return;
+    if (url) return setThumb(el, f, url);
+    if (f.group === "video" && inApp) {
+      // No picture from the system: let the window play the first frame itself.
+      const { convertFileSrc } = await import("@tauri-apps/api/core");
+      el.classList.remove("loading");
+      el.innerHTML = `<video src="${convertFileSrc(f.path)}#t=0.5" muted preload="metadata" playsinline></video><span class="play" aria-hidden="true">▶</span>`;
+      el.querySelector("video")!.addEventListener("error", () => { el.classList.add("ext"); el.innerHTML = `<span>${esc((f.name.split(".").pop() || "VIDEO").toUpperCase())}</span>`; });
+      return;
     }
+    el.classList.remove("loading");
+    el.classList.add("ext");
+  }
+
+  function setThumb(el: HTMLElement, f: FoundFile, url: string): void {
+    el.classList.remove("loading", "ext");
+    el.innerHTML = f.group === "video" ? `<span class="play" aria-hidden="true">▶</span>` : "";
+    el.style.backgroundImage = `url("${url}")`;
   }
 
   function render(): void {
@@ -282,8 +286,9 @@ export async function showReview(ctx: Ctx): Promise<void> {
     bindTeasers(app);
     app.querySelector("#open")?.addEventListener("click", async () => {
       if (!inApp) return;
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      await openPath(rep.destination);
+      const b = app.querySelector<HTMLButtonElement>("#open")!;
+      try { await call("open_folder", { path: rep.destination }); }
+      catch (err) { b.textContent = "Folder not found"; b.disabled = true; console.error(err); }
     });
     const SHARE_URL = "https://g-rescue.web.app";
     app.querySelector("#copy-link")?.addEventListener("click", async (e) => {

@@ -8,6 +8,7 @@ import { mark } from "./logo";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
 import { Update, checkUpdate, noteProblem, openLink, reportProblem } from "./support";
+import { canThumb, forget, thumb } from "./thumbs";
 import { discardScan, hasDiskAccess, openDiskAccessSettings, startScan, stopScan, type ErrorCode, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
 import { showSplash } from "./splash";
@@ -375,8 +376,9 @@ function renderScan(st: ScanState): void {
     existing.querySelector(".scan-live")!.innerHTML = live;
     app.querySelector("footer.bar")!.outerHTML = footer;
   } else {
-    app.innerHTML = `${header(theme)}<main class="scan" data-key="${st.key}"><div class="scan-live">${live}</div><div class="scan-extra"></div></main>${footer}`;
+    app.innerHTML = `${header(theme)}<main class="scan" data-key="${st.key}"><div class="scan-live">${live}</div><div class="scan-found"></div><div class="scan-extra"></div></main>${footer}`;
   }
+  updateFoundStrip(st, app.querySelector<HTMLElement>(".scan-found")!);
   const extra = app.querySelector<HTMLElement>(".scan-extra")!;
   if (showTeaser && !extra.querySelector(".gl")) { extra.innerHTML = greylightTeaser("wait"); bindTeasers(extra); }
   if (!showTeaser && extra.firstChild) extra.innerHTML = "";
@@ -397,6 +399,50 @@ function renderScan(st: ScanState): void {
       app, header: () => header(theme), drive: st.drive, scanId: st.id || "", files: st.files,
       onFinished: () => { reviewing = false; scan = null; selected = null; drives = []; render(); refresh(); },
     });
+  });
+}
+
+// Pictures of the photos and videos found so far, newest first. Built once and
+// then only added to, so the thumbnails never flicker while the scan runs.
+const STRIP_MAX = 12;
+function updateFoundStrip(st: ScanState, box: HTMLElement): void {
+  const pics = st.files.filter(canThumb).slice(-STRIP_MAX).reverse();
+  if (!pics.length) { box.innerHTML = ""; return; }
+  if (!box.querySelector(".strip")) {
+    box.innerHTML = `<h2 class="sub">Previews</h2><ul class="strip" aria-label="Previews of files found"></ul>`;
+  }
+  const strip = box.querySelector<HTMLElement>(".strip")!;
+  const head = box.querySelector("h2")!;
+  head.textContent = st.done ? "Previews of what was found" : "Previews of what's being found";
+  const have = new Set(Array.from(strip.children).map((li) => (li as HTMLElement).dataset.path));
+  for (const f of [...pics].reverse()) {
+    if (have.has(f.path)) continue;
+    const ext = (f.name.split(".").pop() || "").toUpperCase();
+    const li = document.createElement("li");
+    li.dataset.path = f.path;
+    li.className = "ph loading new";
+    li.innerHTML = `<div class="img"><span>${esc(ext)}</span>${f.group === "video" ? `<i class="play" aria-hidden="true">▶</i>` : ""}</div><span class="cap">${esc(f.name)}</span>`;
+    strip.prepend(li);
+    loadStripThumb(li, f, 0);
+  }
+  while (strip.children.length > STRIP_MAX) strip.lastElementChild!.remove();
+}
+
+function loadStripThumb(li: HTMLElement, f: FoundFile, attempt: number): void {
+  thumb(f, 320).then((url) => {
+    if (!li.isConnected) return;
+    if (url) {
+      li.classList.remove("loading");
+      li.querySelector<HTMLElement>(".img")!.style.backgroundImage = `url("${url}")`;
+      li.querySelector(".img span")?.remove();
+    } else if (attempt < 2) {
+      // The engine may still have been writing it; try again in a moment.
+      forget(f.path);
+      window.setTimeout(() => loadStripThumb(li, f, attempt + 1), 2500);
+    } else {
+      li.classList.remove("loading");
+      li.classList.add("noimg");
+    }
   });
 }
 

@@ -404,3 +404,20 @@ main.enter .kinds li { animation: rise .5s calc(.12s + var(--i) * .05s) var(--ou
 .gl-popup .gl-name { font-size: 32px; }
 .reader.full .cells i { background: color-mix(in srgb, var(--text) 72%, var(--panel-2)); }
 @media (prefers-color-scheme: light) { .reader .beam { mix-blend-mode: multiply; opacity: .55; background: linear-gradient(90deg, transparent, rgba(20,20,22,.25) 70%, rgba(20,20,22,.7) 96%, transparent); } }
+
+/* ---- previews: review grid and live strip while scanning ---- */
+.thumb { background-size: cover; background-position: center; }
+.thumb.loading { display: grid; place-items: center; background-image: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.06) 50%, transparent 80%); background-size: 220% 100%; animation: shimmer 1.3s linear infinite; }
+.thumb.loading span { font: 600 13px Sora, Inter, sans-serif; letter-spacing: .06em; color: var(--muted); opacity: .6; }
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.scan-found { margin-top: 22px; }
+.strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.strip .ph { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.strip .img { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; border: 1px solid var(--line); background: var(--card, rgba(255,255,255,.04)) center / cover no-repeat; display: grid; place-items: center; overflow: hidden; }
+.strip .img span { font: 600 12px Sora, Inter, sans-serif; letter-spacing: .06em; color: var(--muted); }
+.strip .img .play { position: absolute; left: 6px; bottom: 6px; font: 600 10px Inter, sans-serif; font-style: normal; padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; }
+.strip .loading .img { background-image: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.07) 50%, transparent 80%); background-size: 220% 100%; animation: shimmer 1.3s linear infinite; }
+.strip .cap { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip .new { animation: ph-in .45s var(--out, cubic-bezier(.2,.8,.2,1)) both; }
+@keyframes ph-in { from { opacity: 0; transform: scale(.85) translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .strip .new, .thumb.loading, .strip .loading .img { animation: none; } }

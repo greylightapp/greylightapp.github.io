@@ -72,7 +72,20 @@ pub fn recover_with_progress(files: &[FoundFile], destination: &Path, usage: &mu
         }
         let target = unique(&dir, &display_name(f));
         // Same drive: an instant move. Another drive: copy, then remove the working copy.
-        let moved = fs::rename(&f.path, &target).or_else(|_| fs::copy(&f.path, &target).map(|_| ()).and_then(|_| fs::remove_file(&f.path)));
+        let moved = fs::rename(&f.path, &target).or_else(|_| {
+            // Once the copy is safely written, the file is saved even if the
+            // working copy can't be removed (Done clears that folder anyway).
+            match fs::copy(&f.path, &target) {
+                Ok(_) => {
+                    let _ = fs::remove_file(&f.path);
+                    Ok(())
+                }
+                Err(e) => {
+                    let _ = fs::remove_file(&target); // never leave half a file behind
+                    Err(e)
+                }
+            }
+        });
         match moved {
             Ok(()) => {
                 rep.recovered += 1;
