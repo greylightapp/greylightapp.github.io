@@ -1,9 +1,8 @@
-# Greylight downloads
+# Greylight
 
-Free downloads of **Greylight**, the all-in-one studio for photo editing,
-graphic design and illustration, for Mac and Windows (early preview).
+**Greylight** is a free all-in-one studio for photo editing, graphic design and
+illustration, for Mac and Windows. It is coming soon.
 
-**Download page:** https://greylightapp.github.io/
+**Website:** https://greylightapp.github.io/
 
-The apps are in [Releases](https://github.com/greylightapp/greylightapp.github.io/releases/latest).
-Feedback: greylightcompany53@gmail.com, or Help › Send feedback in Greylight.
+Questions or ideas: greylightcompany53@gmail.com

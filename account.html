@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Greylight account · Sign up to download</title>
-<meta name="description" content="Create your free Greylight account with Google to download Greylight for Mac and Windows.">
+<title>Greylight account</title>
+<meta name="description" content="Your free Greylight account. Greylight for Mac and Windows is coming soon.">
 <link rel="icon" type="image/png" href="img/mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
 <header class="nav">
   <div class="wrap">
     <a class="brand" href="./"><img src="img/mark.png" alt="">Greylight</a>
-    <div class="right"><a href="./#install">How to install</a><a href="privacy.html">Privacy</a></div>
+    <div class="right"><a href="privacy.html">Privacy</a></div>
   </div>
 </header>
 
@@ -31,11 +31,11 @@
   <!-- Signed out -->
   <section id="signed-out" hidden>
     <h1>Create your free Greylight account</h1>
-    <p class="sub">Sign up with Google to download Greylight for Mac or Windows. The app signs in with the same account and greets you by name, and you'll be told inside Greylight whenever a new version is out.</p>
+    <p class="sub">Greylight for Mac and Windows is coming soon. Your free account lets the app greet you by name and tell you when a new version is out.</p>
     <div class="card stack">
       <div id="out-err" class="msg err" hidden></div>
       <div id="google-signin" class="gsi-slot" aria-live="polite"><span class="muted">Loading Google sign-in…</span></div>
-      <p class="muted" style="margin:12px 0 0">Already signed up? Continue with the same Google account to go straight to your downloads. By continuing you agree to our <a href="privacy.html">privacy policy</a>.</p>
+      <p class="muted" style="margin:12px 0 0">Already signed up? Continue with the same Google account. By continuing you agree to our <a href="privacy.html">privacy policy</a>.</p>
     </div>
   </section>
 
@@ -70,13 +70,11 @@
   <!-- Ready -->
   <section id="done" hidden>
     <h1 id="hello">You're all set</h1>
-    <p class="sub" id="done-sub">Download Greylight for your computer. You can come back here any time.</p>
+    <p class="sub" id="done-sub">Thank you for signing up. Greylight for Mac and Windows is coming soon.</p>
     <div id="from-app" class="msg ok" hidden>Done. Go back to Greylight and click <b>“I've signed up, continue”</b>.</div>
     <div class="card stack">
       <div id="dl-err" class="msg err" hidden></div>
-      <button class="btn primary" data-os="mac" style="width:100%"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</button>
-      <button class="btn" data-os="windows" style="width:100%"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</button>
-      <p class="muted" style="margin:10px 0 0">Next: open the file and follow the <a href="./#install">install steps and video</a>. When Greylight opens the first time, click <b>Continue with Google</b> and choose this same account.</p>
+      <p style="margin:0"><b>Coming soon.</b> Downloads are not open yet. We will let you know inside Greylight and on this website when they are.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Your account</h2>
@@ -91,12 +89,8 @@
 
   <!-- Accounts not switched on yet -->
   <section id="unconfigured" hidden>
-    <h1>Download Greylight</h1>
-    <p class="sub">Accounts are being switched on. Until then, download directly.</p>
-    <div class="card stack">
-      <a class="btn primary" id="direct-mac" style="width:100%"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
-      <a class="btn" id="direct-win" style="width:100%"><svg aria-hidden="true"><use href="#windows"/></svg>Download for Windows</a>
-    </div>
+    <h1>Greylight is coming soon</h1>
+    <p class="sub">Downloads are not open yet. Please check back shortly.</p>
   </section>
 </main>
 <footer class="wrap narrow">© 2026 Greylight · <a href="privacy.html">Privacy</a> · <a href="mailto:greylightcompany53@gmail.com">greylightcompany53@gmail.com</a></footer>
@@ -106,9 +100,7 @@ import * as A from './account.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const next = params.get('next');            // mac | windows: download once signed up
 const fromApp = params.get('from') === 'app';
-const tag = params.get('tag');               // an older version from the Versions list
 const views = ['loading', 'signed-out', 'details', 'done', 'unconfigured'];
 function show(id) {
   for (const v of views) $(v).hidden = v !== id;
@@ -141,8 +133,6 @@ function err(box, e) {
 let user = null, profile = null, editing = false;
 
 if (!A.configured) {
-  $('direct-mac').href = A.fileUrl('mac', tag);
-  $('direct-win').href = A.fileUrl('windows', tag);
   show('unconfigured');
 } else {
   const select = document.querySelector('select[name=country]');
@@ -164,10 +154,7 @@ function route() {
   $('who').textContent = `${profile.firstName} ${profile.lastName} · ${user.email} · ${[profile.city, profile.state, profile.country].filter(Boolean).join(', ')}`;
   $('from-app').hidden = !fromApp;
   show('done');
-  if (next === 'mac' || next === 'windows') {
-    history.replaceState(null, '', location.pathname + (fromApp ? '?from=app' : ''));
-    download(next, tag);
-  }
+  if (params.has('next') || params.has('tag')) history.replaceState(null, '', location.pathname + (fromApp ? '?from=app' : ''));
 }
 
 function fillForm() {
@@ -219,34 +206,6 @@ $('delete').onclick = async () => {
   try { await A.deleteAccount(user); alert('Your Greylight account has been deleted.'); location.href = './'; }
   catch (e) { err('dl-err', e); }
 };
-
-async function published(os, version) {
-  try {
-    const r = await fetch(`https://api.github.com/repos/${A.REPO}/releases/${version ? 'tags/' + encodeURIComponent(version) : 'latest'}`);
-    if (r.status === 404) return false;
-    if (!r.ok) return true;  // GitHub busy: try the download anyway
-    const rel = await r.json();
-    return (rel.assets || []).some(a => a.name === (os === 'windows' ? A.FILES.windows : A.FILES.mac));
-  } catch (e) { return true; }
-}
-
-async function download(os, version) {
-  err('dl-err', null);
-  if (!(await published(os, version))) {
-    const box = $('dl-err');
-    box.className = 'msg ok';
-    box.textContent = `The ${os === 'mac' ? 'Mac' : 'Windows'} download is being prepared and will be here very soon. You're signed up, so just come back to this page and click Download.`;
-    box.hidden = false;
-    return;
-  }
-  const url = A.fileUrl(os, version);
-  try {
-    const rel = version ? null : await A.latestRelease().catch(() => null);
-    await A.recordDownload(user, profile, os, (version || rel?.version || '').replace(/^v/, ''));
-  } catch (e) { console.warn('download not recorded', e); }
-  location.href = url;
-}
-document.querySelectorAll('#done [data-os]').forEach(b => b.onclick = () => download(b.dataset.os));
 </script>
 </body>
 </html>
