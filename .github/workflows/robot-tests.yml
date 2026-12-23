@@ -43,10 +43,14 @@ jobs:
         with:
           name: robot-cards
           path: cards
-      - name: Install recovery engines (Mac builds)
-        run: brew install testdisk sleuthkit
+      - name: Build recovery engines from source (the same ones the Mac app ships)
+        run: |
+          mkdir -p "$RUNNER_TEMP/engines"
+          ci/build-engines-mac.sh "$RUNNER_TEMP/engines"
       - name: Check recovery on Mac
-        run: python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --check cards
+        run: |
+          E="$RUNNER_TEMP/engines"
+          python3 tests/robot/card_test.py "$RUNNER_TEMP/robot" --check cards --photorec "$E/photorec" --fls "$E/fls" --icat "$E/icat"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
