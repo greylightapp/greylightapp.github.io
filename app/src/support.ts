@@ -18,7 +18,10 @@ async function appVersion(): Promise<string> {
   try { const { getVersion } = await import("@tauri-apps/api/app"); return await getVersion(); } catch { return "unknown"; }
 }
 
-function computer(): string {
+/** The last error message the app showed (paths removed), for a problem report. */
+export function lastProblemText(): string { return lastProblem; }
+
+export function computer(): string {
   const ua = navigator.userAgent;
   if (/Windows/i.test(ua)) return "Windows";
   if (/Mac/i.test(ua)) return "Mac";
@@ -32,12 +35,12 @@ export async function openLink(url: string): Promise<void> {
 }
 
 /** Opens the person's email app with a ready report. Nothing is sent until they press Send. */
-export async function reportProblem(): Promise<void> {
+export async function reportProblem(text = ""): Promise<void> {
   const v = await appVersion();
   const body = [
     "What happened? (Please describe it here.)",
     "",
-    "",
+    text.trim().slice(0, 1500),
     "What kind of card or drive was it? (For example: SanDisk 64 GB SD card, Samsung T7 SSD)",
     "",
     "",

@@ -273,6 +273,53 @@ pub fn track(app: AppHandle, event: String, files: Option<u64>, bytes: Option<u6
     report(&app, &event, json!({ "files": files.unwrap_or(0), "bytes": bytes.unwrap_or(0) }), &time_zone);
 }
 
+pub const FEEDBACK_KINDS: [&str; 4] = ["suggestion", "problem", "question", "other"];
+pub const FEEDBACK_MAX: usize = 4000;
+
+/// Checks and tidies a feedback message before it is sent.
+pub fn clean_feedback(kind: &str, message: &str, rating: Option<u8>) -> Result<(String, u8), String> {
+    if !FEEDBACK_KINDS.contains(&kind) {
+        return Err("Choose what your message is about.".into());
+    }
+    let message = message.trim();
+    if message.chars().count() < 3 {
+        return Err("Write a few words first.".into());
+    }
+    let message: String = message.chars().take(FEEDBACK_MAX).collect();
+    Ok((message, rating.filter(|r| (1..=5).contains(r)).unwrap_or(0)))
+}
+
+/// Sends a suggestion, problem or question to the "User reports" section of
+/// the admin website, with the person's name and email so they can be answered.
+/// Never file names or files.
+#[tauri::command]
+pub async fn send_feedback(app: AppHandle, kind: String, message: String, rating: Option<u8>, problem: Option<String>, time_zone: String) -> Result<(), String> {
+    let (message, rating) = clean_feedback(&kind, &message, rating)?;
+    let problem: String = problem.unwrap_or_default().chars().take(400).collect();
+    let s = load(&app).ok_or_else(|| "Sign in to G-Rescue to send feedback.".to_string())?;
+    let version = app.package_info().version.to_string();
+    let os = if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "windows") { "windows" } else { "linux" };
+    tauri::async_runtime::spawn_blocking(move || {
+        let offline = "It couldn't be sent. Check your internet connection and try again.".to_string();
+        let id = id_token(&s).map_err(|_| offline.clone())?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        let doc = json!({
+            "uid": s.uid, "name": s.name, "email": s.email, "kind": kind, "message": message, "rating": rating,
+            "lastProblem": problem, "appVersion": version, "appOs": os, "country": country().unwrap_or_default(),
+            "timeZone": time_zone, "at": now, "status": "new",
+        });
+        let fields: serde_json::Map<String, Value> = doc.as_object().unwrap().iter().map(|(k, v)| (k.clone(), fs_value(v))).collect();
+        let url = format!("https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/grescue_feedback");
+        match ureq::post(&url).set("Authorization", &format!("Bearer {id}")).timeout(Duration::from_secs(15)).send_json(json!({ "fields": fields })) {
+            Ok(_) => Ok(()),
+            Err(ureq::Error::Status(code, _)) => Err(format!("It couldn't be sent (error {code}). Please try again, or send it by email.")),
+            Err(_) => Err(offline),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,5 +327,13 @@ mod tests {
     fn decodes_query() {
         assert_eq!(query_value("a=1&name=Taha%20K&e=x%40y.com", "name").unwrap(), "Taha K");
         assert_eq!(url_decode("a%2Bb+c"), "a+b c");
+    }
+    #[test]
+    fn checks_feedback() {
+        assert_eq!(clean_feedback("problem", "  Scan stuck at 40%  ", Some(4)).unwrap(), ("Scan stuck at 40%".to_string(), 4));
+        assert_eq!(clean_feedback("idea", "hello there", None).unwrap_err(), "Choose what your message is about.");
+        assert!(clean_feedback("question", "  ", None).is_err());
+        assert_eq!(clean_feedback("other", "nice app", Some(9)).unwrap().1, 0);
+        assert_eq!(clean_feedback("suggestion", &"a".repeat(5000), None).unwrap().0.len(), FEEDBACK_MAX);
     }
 }

@@ -69,6 +69,36 @@ input.q { background: var(--ink); border: 1px solid var(--line2); border-radius:
 .gate p { color: var(--text2); margin: 0 0 22px; }
 .err { color: #f0b46a; }
 @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } .r2, .r3 { grid-template-columns: 1fr; } }
+/* User reports */
+#reports-row { scroll-margin-top: 80px; }
+.reports h2 .tools { gap: 8px; }
+.newpill { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--body); color: var(--ink); background: #ffc83d; border-radius: 99px; padding: 2px 9px; }
+.newpill[hidden] { display: none; }
+.rsum { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+.rsum div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.rsum b { display: block; font: 700 20px var(--head); }
+.rsum span { color: var(--text3); font-size: 12px; }
+.fbl { display: grid; gap: 10px; max-height: 640px; overflow: auto; padding-right: 4px; }
+.fb { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--ink); display: grid; grid-template-columns: 40px 1fr auto; gap: 4px 14px; animation: in .35s ease-out both; }
+.fb.new { border-color: #5a4a1f; box-shadow: inset 3px 0 0 #ffc83d; }
+.fb.done { opacity: .62; }
+.fb .ico { grid-row: span 3; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--ink3); font-size: 19px; }
+.fb .hd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fb .nm { font-weight: 600; color: var(--text); }
+.fb .em { color: var(--text3); }
+.fb .tag { font-size: 11.5px; border: 1px solid var(--line2); border-radius: 99px; padding: 1px 8px; color: var(--text2); }
+.fb .tag.k-problem { color: #f0b46a; border-color: #6b5434; } .fb .tag.k-suggestion { color: #9fd6a8; border-color: #35553b; } .fb .tag.k-question { color: #9cc3f0; border-color: #34496b; }
+.fb .tag.st-new { color: var(--ink); background: #ffc83d; border-color: #ffc83d; font-weight: 600; }
+.fb .stars { color: #ffc83d; letter-spacing: 1px; font-size: 13px; }
+.fb .msg { grid-column: 2; margin: 6px 0 2px; color: var(--text); white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.55; }
+.fb .err { grid-column: 2; font: 12px ui-monospace, Menlo, monospace; color: #f0b46a; background: #1d1810; border-radius: 8px; padding: 6px 9px; word-break: break-word; }
+.fb .meta { grid-column: 2; color: var(--text3); font-size: 12px; }
+.fb .act { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.fb .act .b { font-size: 12.5px; padding: 5px 10px; text-align: center; text-decoration: none; }
+.b.danger { color: #f08a8a; }
+select.q { width: auto; }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 1000px) { .rsum { grid-template-columns: repeat(2, 1fr); } .fb { grid-template-columns: 40px 1fr; } .fb .act { grid-column: 1 / -1; grid-row: auto; flex-direction: row; } }
 </style>
 </head>
 <body>
@@ -80,6 +110,7 @@ input.q { background: var(--ink); border: 1px solid var(--line2); border-radius:
     </div>
     <div class="tools" id="tools" hidden>
       <div class="seg" id="range"><button data-d="1">Today</button><button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="0">All time</button></div>
+      <button class="b" id="goreports">User reports <span class="newpill" id="newpill" hidden></span></button>
       <button class="b" id="refresh">Refresh</button>
       <span class="who" id="who"></span>
       <button class="b" id="out">Sign out</button>
@@ -106,6 +137,13 @@ input.q { background: var(--ink); border: 1px solid var(--line2); border-radius:
       <div class="kpi"><div class="l">Data recovered</div><div class="v" id="k-bytes">–</div><div class="s" id="k-bytes-s"></div></div>
     </div>
 
+    <div class="row" id="reports-row">
+      <div class="card reports"><h2><span>User reports <small>feedback sent from the app's Feedback button · newest first</small></span><span class="tools"><div class="seg" id="fstat"><button data-s="new" class="on">New</button><button data-s="all">All</button><button data-s="done">Done</button></div><select class="q" id="fkind"><option value="">Every kind</option><option value="problem">Problems</option><option value="suggestion">Ideas</option><option value="question">Questions</option><option value="other">Something else</option></select><input class="q" id="fq" placeholder="Search messages, names"></span></h2>
+        <div class="rsum" id="rsum"></div>
+        <div class="fbl" id="fbl"></div>
+      </div>
+    </div>
+
     <div class="row r2">
       <div class="card"><h2>Activity by day <span class="legend"><span><b style="background:#4a4a50"></b>Opened</span><span><b style="background:#a9a9af"></b>Scans</span><span><b style="background:#f4f4f6"></b>Recoveries</span></span></h2><div class="bars" id="bars"></div><div class="axis" id="axis"></div></div>
       <div class="card"><h2>Countries <small>people</small></h2><div class="list" id="countries"></div></div>
@@ -128,7 +166,7 @@ input.q { background: var(--ink); border: 1px solid var(--line2); border-radius:
 </main>
 
 <script type="module">
-import { signInWithGoogle, onUser, signOut, loadUsers, loadEvents, ADMIN_EMAIL } from './fb.js';
+import { signInWithGoogle, onUser, signOut, loadUsers, loadEvents, loadFeedback, setFeedbackStatus, deleteFeedback, ADMIN_EMAIL } from './fb.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,7 +178,7 @@ const fmtB = b => { b = num(b); if (b >= 1e12) return (b / 1e12).toFixed(2) + ' 
 const fmtT = ms => ms ? new Date(num(ms)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', scan_failed: 'Scan failed', recovered: 'Recovered' };
 
-let users = [], events = [], days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
+let users = [], events = [], feedback = [], fstat = 'new', days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
 
 $('in').addEventListener('click', async () => {
   $('in').disabled = true; $('gmsg').className = ''; $('gmsg').textContent = 'Signing in…';
@@ -165,7 +203,7 @@ onUser(async user => {
 
 async function load() {
   $('refresh').disabled = true; $('refresh').textContent = 'Loading…';
-  try { [users, events] = await Promise.all([loadUsers(), loadEvents()]); render(); }
+  try { [users, events, feedback] = await Promise.all([loadUsers(), loadEvents(), loadFeedback().catch(() => [])]); render(); }
   catch (e) { $('events').innerHTML = `<tr><td colspan="8" class="empty err">Couldn't load data: ${esc(e.message || e)}</td></tr>`; }
   $('refresh').disabled = false; $('refresh').textContent = 'Refresh';
 }
@@ -203,6 +241,7 @@ function render() {
   const byId = Object.fromEntries(users.map(u => [u.id, u]));
   $('events').innerHTML = ev.slice(0, 300).map(e => { const u = byId[e.uid] || {}; return `<tr><td>${fmtT(e.at)}</td><td class="main">${esc(u.name || u.email || 'Deleted account')}</td><td><span class="ev ${esc(e.type)}">${esc(EVT[e.type] || e.type)}</span></td><td>${esc(countryName(e.country))}</td><td>${esc(e.timeZone || '–')}</td><td>${esc(OS[e.appOs] || e.appOs || '–')} ${esc(e.appVersion || '')}</td><td>${e.files ? fmtN(e.files) : '–'}</td><td>${e.bytes ? fmtB(e.bytes) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">No activity ${label} yet.</td></tr>`;
   renderUsers();
+  renderFeedback();
 }
 
 function count(arr, key) { const m = new Map(); for (const x of arr) { const k = key(x); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); }
@@ -226,6 +265,48 @@ function downloadCsv() {
   const blob = new Blob([[cols.join(','), ...rows].join('\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `g-rescue-users-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click(); URL.revokeObjectURL(a.href);
+}
+
+// User reports
+const KIND = { problem: ['Problem', '🐞'], suggestion: ['Idea', '💡'], question: ['Question', '❓'], other: ['Something else', '💬'] };
+const MOOD = ['', 'Not good', 'Could be better', "It's okay", 'Good', 'Love it'];
+$('goreports').addEventListener('click', () => $('reports-row').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+$('fstat').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fstat = b.dataset.s; $('fstat').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderFeedback(); });
+$('fkind').addEventListener('change', renderFeedback);
+$('fq').addEventListener('input', renderFeedback);
+$('fbl').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  const f = feedback.find(x => x.id === b.dataset.id); if (!f) return;
+  if (b.dataset.a === 'del' && !confirm('Delete this report for good?')) return;
+  b.disabled = true;
+  try {
+    if (b.dataset.a === 'del') { await deleteFeedback(f.id); feedback = feedback.filter(x => x !== f); }
+    else { const st = f.status === 'done' ? 'new' : 'done'; await setFeedbackStatus(f.id, st); f.status = st; }
+    renderFeedback();
+  } catch (x) { b.disabled = false; alert("Couldn't save that: " + (x.message || x)); }
+});
+function renderFeedback() {
+  const fresh = feedback.filter(f => f.status !== 'done').length;
+  $('newpill').hidden = !fresh; $('newpill').textContent = `${fresh} new`;
+  const rated = feedback.filter(f => num(f.rating) > 0);
+  const avg = rated.length ? (rated.reduce((a, f) => a + num(f.rating), 0) / rated.length).toFixed(1) : '–';
+  const by = k => feedback.filter(f => f.kind === k).length;
+  $('rsum').innerHTML = `<div><b>${fmtN(fresh)}</b><span>new to read</span></div><div><b>${fmtN(by('problem'))}</b><span>problems</span></div><div><b>${fmtN(by('suggestion'))}</b><span>ideas</span></div><div><b>${fmtN(by('question'))}</b><span>questions</span></div><div><b>${avg}${rated.length ? ' ★' : ''}</b><span>average rating${rated.length ? `, ${rated.length} rated` : ''}</span></div>`;
+  const q = $('fq').value.trim().toLowerCase(), k = $('fkind').value;
+  const rows = feedback.filter(f => (fstat === 'all' || (fstat === 'done' ? f.status === 'done' : f.status !== 'done')) && (!k || f.kind === k)
+    && (!q || [f.message, f.name, f.email, f.lastProblem].some(v => String(v || '').toLowerCase().includes(q))));
+  $('fbl').innerHTML = rows.map(f => {
+    const [kl, ki] = KIND[f.kind] || [f.kind, '💬'];
+    const subj = encodeURIComponent(`Re: your G-Rescue ${kl.toLowerCase()}`);
+    const body = encodeURIComponent(`Hi ${(f.name || '').split(' ')[0] || 'there'},\n\nThanks for your message about G-Rescue:\n\n> ${String(f.message || '').slice(0, 600).replace(/\n/g, '\n> ')}\n\n`);
+    return `<article class="fb ${f.status === 'done' ? 'done' : 'new'}"><div class="ico" aria-hidden="true">${ki}</div>
+      <div class="hd"><span class="nm">${esc(f.name || 'Someone')}</span><span class="em">${esc(f.email || '')}</span><span class="tag k-${esc(f.kind)}">${esc(kl)}</span>${f.status !== 'done' ? '<span class="tag st-new">New</span>' : '<span class="tag">Done</span>'}${num(f.rating) ? `<span class="stars" title="${esc(MOOD[num(f.rating)] || '')}">${'★'.repeat(num(f.rating))}${'☆'.repeat(5 - num(f.rating))}</span>` : ''}</div>
+      <p class="msg">${esc(f.message)}</p>
+      ${f.lastProblem ? `<div class="err">Last error in the app: ${esc(f.lastProblem)}</div>` : ''}
+      <div class="meta">${fmtT(f.at)} · ${esc(OS[f.appOs] || f.appOs || '–')} · G-Rescue ${esc(f.appVersion || '–')} · ${esc(countryName(f.country))}${f.timeZone ? ' · ' + esc(f.timeZone) : ''}</div>
+      <div class="act">${f.email ? `<a class="b primary" href="mailto:${esc(f.email)}?subject=${subj}&body=${body}">Reply by email</a>` : ''}<button class="b" data-id="${esc(f.id)}" data-a="toggle">${f.status === 'done' ? 'Mark as new' : 'Mark as done'}</button><button class="b danger" data-id="${esc(f.id)}" data-a="del">Delete</button></div>
+    </article>`;
+  }).join('') || `<div class="empty">${feedback.length ? 'Nothing here with these filters.' : 'No feedback yet. When someone presses Feedback in the app and sends a message, it appears here.'}</div>`;
 }
 $('in').disabled = false;
 </script>

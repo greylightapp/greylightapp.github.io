@@ -6,9 +6,11 @@ import "./styles.css";
 
 import { mark } from "./logo";
 import { ABOUT_BTN, openAbout } from "./about";
+import { FEEDBACK_BTN, openFeedback } from "./feedback";
+import { openUpdate } from "./updatepop";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
-import { Update, checkUpdate, noteProblem, openLink, reportProblem } from "./support";
+import { Update, checkUpdate, noteProblem, openLink } from "./support";
 import { canThumb, forget, thumb } from "./thumbs";
 import { discardScan, hasDiskAccess, openDiskAccessSettings, startScan, stopScan, type ErrorCode, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
@@ -87,6 +89,7 @@ const GL_CHIP = `<button class="gl-chip" id="gl-chip" type="button"><i></i>Greyl
 document.addEventListener("click", (e) => {
   if ((e.target as HTMLElement).closest?.("#gl-chip")) openTeaserPopup();
   if ((e.target as HTMLElement).closest?.("#about-btn")) openAbout();
+  if ((e.target as HTMLElement).closest?.("#feedback-btn")) openFeedback(null, account?.email ?? "");
 });
 let reviewing = false;
 let account: Account | null = null;
@@ -224,11 +227,13 @@ function render(): void {
     <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div>
     <div class="top-actions">
       ${GL_CHIP}
+      ${FEEDBACK_BTN}
       ${ABOUT_BTN}
       ${homeStep === "where" ? `<button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>` : ""}
       ${account ? `<details class="acct"><summary class="ghost" aria-label="Account: ${esc(account.name)}">${esc(account.name.split(" ")[0] || account.email)}</summary>
         <div class="menu"><p class="who">${esc(account.name)}<br><span>${esc(account.email)}</span></p>
         <button class="menu-item" id="report">Report a problem</button>
+        <button class="menu-item" id="suggest">Suggest an idea</button>
         <button class="menu-item" id="signout">Sign out</button>
         <button class="menu-item danger" id="delete">Delete my account</button></div></details>` : ""}
     </div>
@@ -256,8 +261,9 @@ function render(): void {
     }),
   );
   app.querySelector("#refresh")?.addEventListener("click", refresh);
-  app.querySelector("#report")?.addEventListener("click", () => { reportProblem(); });
-  app.querySelector(".report-link")?.addEventListener("click", (e) => { e.preventDefault(); reportProblem(); });
+  app.querySelector("#report")?.addEventListener("click", () => { problemReport(); });
+  app.querySelector("#suggest")?.addEventListener("click", () => { openFeedback("suggestion", account?.email ?? ""); });
+  app.querySelector(".report-link")?.addEventListener("click", (e) => { e.preventDefault(); problemReport(); });
   app.querySelector("#get-update")?.addEventListener("click", () => { if (update) openLink(update.url); });
   app.querySelector("#hide-update")?.addEventListener("click", () => { updateHidden = true; render(); });
   app.querySelector("#signout")?.addEventListener("click", async () => { await signOut(); account = null; render(); });
@@ -268,8 +274,10 @@ function render(): void {
   app.querySelector("#scan")?.addEventListener("click", () => chosen && begin(chosen));
 }
 
+function problemReport(): void { openFeedback("problem", account?.email ?? ""); }
+
 function header(theme: "dark" | "light"): string {
-  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div><div class="top-actions">${GL_CHIP}${ABOUT_BTN}</div></header>`;
+  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div><div class="top-actions">${GL_CHIP}${FEEDBACK_BTN}${ABOUT_BTN}</div></header>`;
 }
 
 function tooFast(st: ScanState): boolean {
@@ -395,7 +403,7 @@ function renderScan(st: ScanState): void {
   });
   app.querySelector("#back")?.addEventListener("click", () => { scan = null; render(); refresh(); });
   app.querySelector("#again")?.addEventListener("click", () => { scan = null; begin(st.drive); });
-  app.querySelector("#report-scan")?.addEventListener("click", () => { reportProblem(); });
+  app.querySelector("#report-scan")?.addEventListener("click", () => { problemReport(); });
   app.querySelector("#review")?.addEventListener("click", () => {
     const theme = prefersLight.matches ? "light" : "dark";
     reviewing = true;
@@ -477,7 +485,7 @@ function renderAccess(a: { drive: Drive; blocked: boolean }): void {
   </footer>`;
   try { localStorage.setItem(PENDING, a.drive.device_path); } catch { /* private mode */ }
   app.querySelector("#open-settings")!.addEventListener("click", () => { openDiskAccessSettings(); });
-  app.querySelector("#report-access")?.addEventListener("click", () => { reportProblem(); });
+  app.querySelector("#report-access")?.addEventListener("click", () => { problemReport(); });
   app.querySelector("#access-back")!.addEventListener("click", () => { window.clearInterval(accessPoll); access = null; render(); refresh(); });
   app.querySelector("#access-retry")?.addEventListener("click", () => { window.clearInterval(accessPoll); const d = a.drive; access = null; begin(d, true); });
   window.clearInterval(accessPoll);
@@ -593,7 +601,7 @@ async function refresh(): Promise<void> {
 
 prefersLight.addEventListener("change", render);
 // The app draws behind the opening animation, which lifts once it's ready.
-showSplash(
+const opened = showSplash(
   currentAccount().then((a) => {
     account = a;
     if (a) track("app_open");
@@ -601,7 +609,15 @@ showSplash(
     refresh();
   }),
 );
-// Once per launch: is there a newer G-Rescue?
-checkUpdate().then((u) => { if (u) { update = u; if (!scan) render(); } });
+// Once per launch: is there a newer G-Rescue? Show a pop-up once the app is
+// open (never over a scan); the notice on the home screen stays until "Later".
+const demoUpdate = !inApp && location.search.includes("demo-update") ? { version: "2.2.0", notes: "Now with a Feedback button: send ideas, problems or questions straight from the app in a few taps. Plus live photo previews while you scan.", url: "https://g-rescue.web.app/#download" } : null;
+Promise.all([demoUpdate ? Promise.resolve(demoUpdate) : checkUpdate(), opened]).then(([u]) => {
+  if (!u) return;
+  update = u;
+  if (scan) return;
+  render();
+  setTimeout(() => { if (!scan && update) openUpdate(update); }, 600);
+});
 // New cards appear by themselves: check again every few seconds.
 setInterval(() => { if (!scan && !access && account) refresh(); }, 3000);

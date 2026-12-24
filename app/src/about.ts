@@ -7,7 +7,7 @@ export const OWNER = "Taha Kota";
 export const ABOUT_BTN = `<button class="ghost about-btn" id="about-btn" type="button" aria-label="About G-Rescue">About</button>`;
 
 async function appVersion(): Promise<string> {
-  if (!inApp) return "2.1.0";
+  if (!inApp) return "2.2.0";
   try {
     const { getVersion } = await import("@tauri-apps/api/app");
     return await getVersion();

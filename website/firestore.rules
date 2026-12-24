@@ -26,6 +26,18 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // Feedback from the app's Feedback button ("User reports" on the admin site).
+    // A signed-in person may send their own; only the admin may read, mark done or delete them.
+    match /grescue_feedback/{id} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'kind', 'message', 'rating', 'lastProblem', 'appVersion', 'appOs', 'country', 'timeZone', 'at', 'status'])
+        && request.resource.data.kind in ['suggestion', 'problem', 'question', 'other']
+        && request.resource.data.message is string && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 4000
+        && request.resource.data.status == 'new';
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']);
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

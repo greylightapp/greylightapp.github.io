@@ -38,7 +38,7 @@ site['headers'] = [h for h in site['headers'] if h['source'] != '/files/**']
 json.dump(cfg, open('firebase.json', 'w'), indent=2)
 vers = sorted({m.group(1) for f in files for m in [re.match(r'G-Rescue_([0-9.]+)_', f)] if m}, key=lambda v: [int(x) for x in v.split('.')])
 if vers:
-    json.dump({'latest': vers[-1], 'notes': 'G-Rescue by Greylight, now with an About section, plus live photo and video previews while you scan.', 'url': 'https://g-rescue.web.app/#download'}, open('download/version.json', 'w'))
+    json.dump({'latest': vers[-1], 'notes': 'Now with a Feedback button: send ideas, problems or questions straight from the app in a few taps. Plus live photo previews while you scan.', 'url': 'https://g-rescue.web.app/#download'}, open('download/version.json', 'w'))
     print('Latest version:', vers[-1])
 for r in site['redirects']: print(r['source'], '->', r['destination'])
 PY
