@@ -44,6 +44,8 @@ jobs:
           name: robot-cards
           path: cards
       - name: Build recovery engines from source (the same ones the Mac app ships)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/engines"
           ci/build-engines-mac.sh "$RUNNER_TEMP/engines"

@@ -30,7 +30,8 @@ cp src/photorec "$DEST/photorec"
 cd "$WORK"
 
 echo "== The Sleuth Kit"
-TSK_URL=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN:-}" https://api.github.com/repos/sleuthkit/sleuthkit/releases/latest \
+AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+TSK_URL=$(curl -fsSL ${AUTH[@]+"${AUTH[@]}"} https://api.github.com/repos/sleuthkit/sleuthkit/releases/latest \
   | python3 -c "import sys,json; a=[x['browser_download_url'] for x in json.load(sys.stdin)['assets'] if x['name'].endswith('.tar.gz') and 'sleuthkit-' in x['name']]; print(a[0])")
 curl -fsSL -o tsk.tar.gz "$TSK_URL"
 mkdir tsk && tar xzf tsk.tar.gz -C tsk --strip-components 1
