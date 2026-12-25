@@ -114,10 +114,10 @@ textarea{min-height:130px;resize:vertical}[aria-invalid=true]{border-width:3px}.
 </style>
 <div id="flow" hidden><header id="top"><button id="back" type="button">Back</button><span class="mk" style="min-width:0"></span><span id="n"></span></header><div id="step" tabindex="-1"></div></div>
 
+<script src="config.js"></script>
 <script>
 {
-/* Paste your Google Apps Script web app link between the quotes to go live. */
-const API_URL = '';
+const API_URL = window.GREYLIGHT_API || '';
 const PHONE = '918824921392', PHONE_TEXT = '+91 88249 21392';
 const PEOPLE = ['Ibrahim Calcutta', 'Taha Kota'];
 const SERVICES = [
@@ -246,7 +246,7 @@ function details() {
  <p class="w h">We use your number to send this quotation on WhatsApp and talk about this work.</p>
  <div class="w"><button class="pill" id="send">Get my quotation</button><span class="err" id="e-send" role="alert"></span></div></form><div><img src="media/${FILE[SERVICES.findIndex(x => x[0] === S.services[0])]}-photo.jpg" alt=""></div></div>`;
 }
-const done = () => `<div id="done">${film('design')}${AP}${job.sent ? `<h1>You will get your quotation soon on your WhatsApp number</h1><p>${esc(job.lead.phone)}</p><p>${esc(first())} is preparing the price for request ${esc(job.id)}. It will come from Greylight, <span style="white-space:nowrap">${PHONE_TEXT}</span>.</p>${API_URL ? '' : `<p>WhatsApp did not open? <a style="color:inherit" target="_blank" rel="noopener" href="${ask4()}">Open it again</a> and press send.</p>`}<button class="pill" id="home1" type="button">Back to Greylight</button>`
+const done = () => `<div id="done">${film('design')}${AP}${job.sent ? `<h1>You will get your quotation soon on your WhatsApp number</h1><p>${esc(job.lead.phone)}</p><p>${esc(first())} is preparing the price for request ${esc(job.id)}. It will come from Greylight, <span style="white-space:nowrap">${PHONE_TEXT}</span>.</p>${`<p>WhatsApp did not open? <a style="color:inherit" target="_blank" rel="noopener" href="${ask4()}">Open it again</a> and press send.</p>`}<button class="pill" id="home1" type="button">Back to Greylight</button>`
  : `<h1>Send your request to ${esc(first())}</h1><p>WhatsApp opens with your request already written. Press send there, and your quotation comes back in the same chat.</p><a class="pill" id="wa" target="_blank" rel="noopener" href="${ask4()}">Send on WhatsApp</a><p>Greylight WhatsApp: <span style="white-space:nowrap">${PHONE_TEXT}</span></p>`}</div>`;
 const ask4 = () => `https://wa.me/${PHONE}?text=${encodeURIComponent(request(job.lead))}`;
 const digits = s => String(s).replace(/\D/g, '');
@@ -266,11 +266,14 @@ async function submit(e) {
  if ('duration' in f && $('#f-duration') && !f.duration.trim()) er.duration = 'Enter how long you need'; if (!f.details?.trim()) er.details = 'Tell us what you need';
  if (!mark(er)) return;
  const l = {person: S.person, kind: S.kind, services: S.services, name: f.name.trim(), phone: '+' + digits(f.phone), company: f.company, place: f.place, date: f.date, duration: $('#f-duration') ? f.duration : '', budget: $('#f-budget') ? f.budget : '', details: f.details};
- if (!API_URL) { const d = today().slice(2).replace(/-/g, ''); l.id = `GL-${d}-${100 + Math.floor(Math.random() * 900)}`; job = {id: l.id, lead: l, sent: false}; S.f = {}; S.n = 5; mark_(); draw(); return }
- S.token ||= Math.random().toString(36).slice(2) + Date.now().toString(36);
- const b = $('#send'); b.disabled = true; b.textContent = 'Sending your request'; $('#e-send').textContent = '';
- try { const r = await api({action: 'submit', lead: l, token: S.token, site: f.site}); job = {id: r.id, lead: l, sent: true}; S.f = {}; S.token = ''; S.n = 5; mark_(); draw() }
- catch (x) { if (!$('#send')) return; b.disabled = false; b.textContent = 'Get my quotation'; $('#e-send').innerHTML = `Your request was not sent. Try again, or <a href="https://wa.me/${PHONE}" target="_blank" rel="noopener">message us on WhatsApp</a>.` }
+ const byChat = () => { const d = today().slice(2).replace(/-/g, ''); l.id = `GL-${d}-${100 + Math.floor(Math.random() * 900)}` };
+ if (API_URL) {
+  S.token ||= Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const b = $('#send'); b.disabled = true; b.textContent = 'Preparing your request';
+  try { l.id = (await api({action: 'submit', lead: l, token: S.token, site: f.site})).id } catch { byChat() }
+  if (S.n !== 4 || flow.hidden) return;
+ } else byChat();
+ job = {id: l.id, lead: l, sent: false}; S.f = {}; S.token = ''; S.n = 5; mark_(); draw();
 }
 
 /* ---------- private price page for Taha and Ibrahim ---------- */
@@ -280,11 +283,6 @@ function pasteRequest() {
  show(); lead = {}; $('#back').style.visibility = 'hidden'; $('#n').textContent = '';
  step.innerHTML = `<h1>Set a price</h1><form novalidate><div class="w"><label for="q-paste">Paste the client's request from WhatsApp</label><textarea id="q-paste" style="min-height:260px" placeholder="*Greylight request GL-..."></textarea><span class="err" id="q-perr" role="alert"></span></div><div class="w"><button class="pill">Continue</button></div></form>`;
  $('#step form').onsubmit = e => { e.preventDefault(); const l = parse($('#q-paste').value); if (l) price(l); else $('#q-perr').textContent = 'This is not a full request. Copy the whole message that starts with "Greylight request" and paste it again.' };
-}
-async function quote(id, key) {
- show(); lead = {id}; $('#back').style.visibility = 'hidden'; $('#n').textContent = ''; step.innerHTML = '<h1>Opening the request</h1>';
- try { lead = (await api({action: 'get', id, key})).lead } catch (x) { step.innerHTML = `<h1>This request could not be opened</h1><p style="padding:0 clamp(20px,5vw,72px)">${esc(x.message)} Check your connection and open the link from your email again.</p>`; return }
- price(lead, key);
 }
 function price(l, key) {
  lead = l; const cur0 = digits(l.phone).startsWith('91') ? 'INR' : 'KWD';
@@ -305,13 +303,13 @@ function price(l, key) {
   if (bad >= 0) { err.textContent = `Enter a price for ${q.items[bad].name}`; $('#q-' + bad).focus(); return } if (!q.items.some(i => i.price > 0)) { err.textContent = 'Enter at least one price above 0'; return } if (!q.valid) { err.textContent = 'Choose a valid-until date'; return }
   const b = $('#q-send'); b.disabled = true; b.textContent = 'Sending';
   try {
-   const r = key ? await api({action: 'quote', id: l.id, key, quote: q}) : {}; b.textContent = 'Send again';
+   const r = {}; b.textContent = 'Send again';
    if (r.sent) $('#q-out').textContent = `Quotation sent to ${l.name} on WhatsApp.${r.copied ? ' You have a copy on WhatsApp too.' : ' Your copy is in your email.'}`;
    else { $('#q-out').innerHTML = `<p>${r.error ? 'WhatsApp could not send it automatically: ' + esc(r.error) + '. ' : ''}Open WhatsApp on the phone with the Greylight number, ${PHONE_TEXT}, and press send. The quotation is already written.</p><p style="margin-top:14px"><a class="pill" target="_blank" rel="noopener" href="https://wa.me/${digits(l.phone)}?text=${encodeURIComponent(message(l, q))}">Open in WhatsApp</a></p>` }
   } catch (x) { err.textContent = 'The quotation was not sent. ' + x.message; b.textContent = 'Send quotation' } b.disabled = false;
  };
 }
-const link = () => { const m = location.hash.match(/^#q-(GL-\d+)-([0-9a-f]+)$/); if (m && API_URL) quote(m[1], m[2]); else if (location.hash === '#price') pasteRequest() }; addEventListener('hashchange', link); link();
+const link = () => { if (location.hash === '#price') pasteRequest() }; addEventListener('hashchange', link); link();
 window.claude?.hot?.snapshot(() => ({S: S.n && S.n < 5 && !flow.hidden && !lead ? S : null}));
 window.claude?.hot?.ready?.(d => { if (d?.S) { S = d.S; show(); draw() } });
 }
