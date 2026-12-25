@@ -213,7 +213,7 @@ function parse(m) {
 const today = d => { const x = new Date(Date.now() + (d || 0) * 864e5); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) };
 const nice = d => d ? new Date(d + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}) : '';
 function show() { document.body.style.overflow = 'hidden'; flow.hidden = false; $('#home').inert = true; }
-function hide() { document.body.style.overflow = ''; flow.hidden = true; $('#home').inert = false; step.innerHTML = '';  ask() }
+function hide() { document.body.style.overflow = ''; flow.hidden = true; $('#home').inert = false; step.innerHTML = ''; ask(); const n = S.n === 5 && history.state?.n; if (n) { history.scrollRestoration = 'manual'; history.go(-n) } }
 function open(e) {
  S = {n: 1, person: '', kind: '', services: [], f: S.f}; show(); mark_(); draw();
  if (calm) return; const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -225,7 +225,7 @@ $('#back').onclick = () => { if (lead) return; if (S.n < 5 && history.state?.n) 
 const keep = () => all('#step form [name]').forEach(e => S.f[e.name] = e.value);
 const first = () => S.person.split(' ')[0];
 const mark_ = () => { try { history.pushState({n: S.n}, '') } catch {} };
-addEventListener('popstate', e => { if (lead || flow.hidden) return; const n = e.state?.n; keep(); if (!n || S.n === 5) hide(); else if (n < S.n) { S.n = n; draw() } });
+addEventListener('popstate', e => { if (flow.hidden) history.scrollRestoration = 'auto'; if (lead || flow.hidden) return; const n = e.state?.n; keep(); if (!n || S.n === 5) hide(); else if (n < S.n) { S.n = n; draw() } });
 function draw() {
  $('#n').textContent = S.n < 5 ? `${S.n} of 4` : ''; $('#back').textContent = S.n === 5 ? 'Close' : 'Back'; $('#back').style.visibility = '';
  step.innerHTML = [, pickPerson, pickKind, pickServices, details, done][S.n](); flow.scrollTop = 0; step.focus({preventScroll: true}); wire(); all('#step video').forEach(play);
@@ -249,8 +249,9 @@ function details() {
 const done = () => `<div id="done">${film('design')}${AP}${job.sent ? `<h1>You will get your quotation soon on your WhatsApp number</h1><p>${esc(job.lead.phone)}</p><p>${esc(first())} is preparing the price for request ${esc(job.id)}. It will come from Greylight, <span style="white-space:nowrap">${PHONE_TEXT}</span>.</p>${`<p>WhatsApp did not open? <a style="color:inherit" target="_blank" rel="noopener" href="${ask4()}">Open it again</a> and press send.</p>`}<button class="pill" id="home1" type="button">Back to Greylight</button>`
  : `<h1>Send your request to ${esc(first())}</h1><p>WhatsApp opens with your request already written. Press send there, and your quotation comes back in the same chat.</p><a class="pill" id="wa" target="_blank" rel="noopener" href="${ask4()}">Send on WhatsApp</a><p>Greylight WhatsApp: <span style="white-space:nowrap">${PHONE_TEXT}</span></p>`}</div>`;
 const ask4 = () => `https://wa.me/${PHONE}?text=${encodeURIComponent(request(job.lead))}`;
-const digits = s => String(s).replace(/\D/g, '');
-function phoneOk(s) { const d = digits(s); if (!/^\s*\+/.test(s)) return 'Start with your country code, for example +965'; if (d.startsWith('965') && d.length !== 11) return 'A Kuwait number has 8 digits after +965'; if (d.startsWith('91') && d.length !== 12) return 'An Indian number has 10 digits after +91'; return d.length < 8 || d.length > 15 ? 'Check this number' : '' }
+const latin = s => String(s ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => c.charCodeAt(0) & 15).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+const digits = s => latin(s).replace(/\D/g, '').replace(/^00/, '');
+function phoneOk(s) { const d = digits(s); if (!/^\s*(\+|00)/.test(latin(s))) return 'Start with your country code, for example +965'; if (d.startsWith('965') && d.length !== 11) return 'A Kuwait number has 8 digits after +965'; if (d.startsWith('91') && d.length !== 12) return 'An Indian number has 10 digits after +91'; return d.length < 8 || d.length > 15 ? 'Check this number' : '' }
 function wire() {
  all('.two button').forEach(b => b.onclick = () => { if (S.n === 1) S.person = b.dataset.v; else S.kind = b.dataset.v; S.n++; mark_(); draw() });
  const cnt = () => { const c = S.services.length; $('#cnt').textContent = c ? `${c} selected` : 'Choose one or more'; $('#next').disabled = !c };
@@ -279,6 +280,8 @@ async function submit(e) {
 /* ---------- private price page for Taha and Ibrahim ---------- */
 const DEC = {KWD: 3, INR: 2, USD: 2, AED: 2, SAR: 2}, money = (n, c) => c + ' ' + Number(n || 0).toLocaleString('en', {minimumFractionDigits: DEC[c], maximumFractionDigits: DEC[c]});
 function message(l, q) { return `*Greylight quotation ${l.id}*\n\nHello ${l.name},\nThank you for choosing Greylight. Here is your quotation.\n\n${q.items.map(i => `${i.name}: ${money(i.price, q.currency)}`).join('\n')}\n\n*Total: ${money(q.items.reduce((a, i) => a + i.price, 0), q.currency)}*\nValid until ${nice(q.valid)}${q.note ? `\n\n${q.note}` : ''}\n\nReply here to confirm or ask a question.\n${l.person}, Greylight` }
+/* 1,200.50 and 1,20,000 are thousands; 80,5 is a decimal; anything unclear is refused instead of guessed */
+const num = (s, c) => { let t = latin(s).trim(); if (/^\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/.test(t)) t = t.replace(/,/g, ''); else if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.'); return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(Number(t).toFixed(DEC[c])) : NaN };
 function pasteRequest() {
  show(); lead = {}; $('#back').style.visibility = 'hidden'; $('#n').textContent = '';
  step.innerHTML = `<h1>Set a price</h1><form novalidate><div class="w"><label for="q-paste">Paste the client's request from WhatsApp</label><textarea id="q-paste" style="min-height:260px" placeholder="*Greylight request GL-..."></textarea><span class="err" id="q-perr" role="alert"></span></div><div class="w"><button class="pill">Continue</button></div></form>`;
@@ -295,7 +298,7 @@ function price(l, key) {
  <div class="w"><button class="pill" id="q-send">Send quotation</button><span class="err" id="q-err" role="alert"></span></div><div class="w" id="q-out" role="status"></div></form>
  <aside class="msg"><b>What the client gets</b><pre id="q-msg"></pre></aside></div>`;
  flow.scrollTop = 0;
- const read = () => ({currency: $('#q-cur').value, items: l.services.map((s, i) => ({name: s, price: Number($('#q-' + i).value.replace(/,/g, '').trim() || NaN)})), valid: $('#q-valid').value, note: $('#q-note').value.trim()});
+ const read = () => ({currency: $('#q-cur').value, items: l.services.map((s, i) => ({name: s, price: num($('#q-' + i).value, $('#q-cur').value)})), valid: $('#q-valid').value, note: $('#q-note').value.trim()});
  const paint = () => { $('#q-msg').textContent = message(l, read()) }; paint();
  const f = $('.q form'); f.oninput = () => { paint(); $('#q-out').innerHTML = '' };
  f.onsubmit = async e => {
