@@ -3,9 +3,9 @@
   Runs free in Greylight's Google account. Every booking is a row in the "Bookings" sheet.
   First run: choose "setup" and press Run. Then Deploy > New deployment > Web app (Execute as: Me, Access: Anyone).
 
-  WhatsApp bot: add WA_TOKEN and WA_PHONE_ID in Project Settings > Script Properties.
+  WhatsApp bot: add YCLOUD_KEY in Project Settings > Script Properties.
   Until then the private page opens WhatsApp with the quotation written and you press send.
-  Never put the token on the website or in this file.
+  Never put the key on the website or in this file.
 */
 const SITE = 'https://greylightapp.github.io/studio/';
 const PEOPLE = ['Taha Kota', 'Ibrahim Calcutta'];
@@ -13,7 +13,8 @@ const SERVICES = ['Photography', 'Videography', 'Graphic designing', 'Social med
 const DECIMALS = { KWD: 3, INR: 2, USD: 2, AED: 2, SAR: 2 };
 const STATUSES = ['New', 'Quotation sent', 'Accepted', 'Finished', 'Cancelled'];
 const HEAD = ['Number', 'Received', 'Hired', 'Type', 'Services', 'Client', 'WhatsApp', 'Company', 'Location', 'Date', 'Duration', 'Budget', 'Details', 'Status', 'Currency', 'Prices', 'Total', 'Valid until', 'Note', 'Quoted at', 'Quoted by', 'Sent by'];
-const GRAPH = 'https://graph.facebook.com/v24.0/';
+const YCLOUD = 'https://api.ycloud.com/v2/whatsapp/';
+const NUMBER = '+918824921392';
 
 function setup() {
   const p = props_();
@@ -24,7 +25,6 @@ function setup() {
   const sh = book.getSheetByName('Bookings') || book.insertSheet('Bookings');
   if (!sh.getLastRow()) { sh.appendRow(HEAD); sh.setFrozenRows(1); }
   MailApp.getRemainingDailyQuota();
-  if (p.getProperty('WA_TOKEN')) UrlFetchApp.fetch(GRAPH, { muteHttpExceptions: true });
   console.log('Ready. Owner: ' + p.getProperty('OWNER'));
 }
 function doGet() { return ContentService.createTextOutput('Greylight backend is running.'); }
@@ -176,18 +176,22 @@ function quote_(b, me) {
   return { ok: true, sent: sent.ok, reason: sent.reason || '', text: text };
 }
 
-/* ---------- WhatsApp bot (Meta's official Cloud API) ---------- */
-function bot_() { const p = props_(); return !!(p.getProperty('WA_TOKEN') && p.getProperty('WA_PHONE_ID')); }
+/* ---------- WhatsApp bot (YCloud, an official WhatsApp partner) ---------- */
+function bot_() { return !!props_().getProperty('YCLOUD_KEY'); }
 function send_(o, text, file) {
   if (!bot_()) return { ok: false, reason: 'off' };
   // Free replies are only allowed within 24 hours of the client's own message, which they send when they book.
   if (Date.now() - new Date(o.Received).getTime() > 23.5 * 36e5) return { ok: false, reason: 'late' };
-  const p = props_(), base = GRAPH + p.getProperty('WA_PHONE_ID'), auth = { Authorization: 'Bearer ' + p.getProperty('WA_TOKEN') }, to = o.WhatsApp.replace(/\D/g, '');
-  const post = function (body) { return check_(UrlFetchApp.fetch(base + '/messages', { method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true, payload: JSON.stringify(Object.assign({ messaging_product: 'whatsapp', to: to }, body)) })); };
+  const auth = { 'X-API-Key': props_().getProperty('YCLOUD_KEY') }, to = '+' + o.WhatsApp.replace(/\D/g, '');
+  const post = function (body) { return check_(UrlFetchApp.fetch(YCLOUD + 'messages/sendDirectly', { method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true, payload: JSON.stringify(Object.assign({ from: NUMBER, to: to }, body)) })); };
   try {
-    post({ type: 'text', text: { body: text } });
+    const sent = post({ type: 'text', text: { body: text } });
+    // WhatsApp can accept a message and refuse it a moment later, so look once more before calling it sent.
+    Utilities.sleep(4000);
+    let now = {}; try { now = check_(UrlFetchApp.fetch(YCLOUD + 'messages/' + encodeURIComponent(sent.id), { headers: auth, muteHttpExceptions: true })); } catch (err) { console.error('Status not read', err); }
+    if (now.status === 'failed') return { ok: false, reason: [String(now.errorCode), String((now.whatsappApiError || {}).code)].indexOf('131047') >= 0 ? 'late' : now.errorMessage || 'WhatsApp refused the message' };
     if (file) try {
-      const m = check_(UrlFetchApp.fetch(base + '/media', { method: 'post', headers: auth, muteHttpExceptions: true, payload: { messaging_product: 'whatsapp', type: 'application/pdf', file: file } }));
+      const m = check_(UrlFetchApp.fetch(YCLOUD + 'media/' + encodeURIComponent(NUMBER) + '/upload', { method: 'post', headers: auth, muteHttpExceptions: true, payload: { file: file } }));
       post({ type: 'document', document: { id: m.id, filename: file.getName() } });
     } catch (err) { console.error('PDF not sent', err); }
     return { ok: true };
