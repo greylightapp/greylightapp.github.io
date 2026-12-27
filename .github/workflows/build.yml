@@ -99,6 +99,23 @@ jobs:
         shell: bash
         # Packing the Mac .dmg sometimes fails on a busy disk image; one retry fixes it.
         run: npx tauri build ${{ matrix.args }} || (sleep 15 && npx tauri build ${{ matrix.args }})
+      - name: Check the Mac app is signed as a whole (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          # Without a sealed bundle, macOS calls a downloaded app "damaged" and offers no way to open it.
+          app=$(find target -path "*release/bundle/macos/G-Rescue.app" -type d | head -1)
+          test -f "$app/Contents/_CodeSignature/CodeResources" || { echo "::error::G-Rescue.app has no bundle signature"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier"
+          # The same check on the copy inside the .dmg people download.
+          dmg=$(find target -path "*release/bundle/dmg/*.dmg" | head -1)
+          mnt=$(mktemp -d); hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+          codesign --verify --deep --strict --verbose=2 "$mnt/G-Rescue.app"
+          # What a downloaded (quarantined) copy gets: it must be "rejected" (not notarized), never "damaged"/invalid.
+          cp -R "$mnt/G-Rescue.app" "$RUNNER_TEMP/q.app"; hdiutil detach "$mnt" >/dev/null
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Chrome;" "$RUNNER_TEMP/q.app"
+          out=$(spctl -a -vv -t exec "$RUNNER_TEMP/q.app" 2>&1 || true); echo "$out"
+          if echo "$out" | grep -qiE "invalid|damaged|not signed at all|a sealed resource is missing"; then echo "::error::macOS would call the downloaded app damaged"; exit 1; fi
       - name: Test the built app recovers files (Mac)
         if: runner.os == 'macOS' && matrix.engine_arch != 'arm64'
         run: |
