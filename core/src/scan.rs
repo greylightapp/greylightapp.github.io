@@ -444,6 +444,9 @@ fn engine_problem(ddir: &Path, exit: Option<std::process::ExitStatus>) -> Option
         }
         return None;
     }
+    if said.contains("terminfo") || said.contains("Extract all files") {
+        return Some("the deep scan engine is missing some of its files. Please install the latest G-Rescue from g-rescue.web.app".into());
+    }
     let mut why = if said.is_empty() { "the deep scan engine stopped before it could read the card".to_string() } else { said };
     if why.len() > 300 {
         why.truncate(300);
@@ -470,11 +473,19 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path, groups: &[FileGroup
     // so a failure can be shown and reported instead of looking like an empty card.
     let said = fs::File::create(out.join("engine.txt")).map_err(ScanError::WorkFolder)?;
     let said2 = said.try_clone().map_err(ScanError::WorkFolder)?;
-    hidden(Command::new(photorec_s))
-        .current_dir(out)
+    let mut cmd = hidden(Command::new(&photorec_s));
+    cmd.current_dir(out)
         // Started by the system's password prompt there is no terminal; PhotoRec still draws its screen.
-        .env("TERM", "xterm-256color")
-        .args(["/log", "/d"])
+        .env("TERM", "xterm-256color");
+    // On Windows PhotoRec is a Cygwin program: it needs the terminal
+    // descriptions in the "terminfo" folder shipped next to it, and it can't
+    // find that folder by itself from a Windows path (it looks for "/").
+    if cfg!(windows) {
+        if let Some(dir) = photorec.parent().map(|d| d.join("terminfo")) {
+            cmd.env("TERM", "cygwin").env("TERMINFO", cygwin_path(&dir));
+        }
+    }
+    cmd.args(["/log", "/d"])
         .arg(&recup)
         .args(["/cmd", source, &photorec_command_for(groups)])
         .stdin(Stdio::null())
@@ -482,6 +493,17 @@ fn start_photorec(photorec: &Path, source: &str, out: &Path, groups: &[FileGroup
         .stderr(Stdio::from(said2))
         .spawn()
         .map_err(|e| ScanError::Start("PhotoRec", e))
+}
+
+/// A Windows path as Cygwin programs read it: C:\\Program Files\\x -> /cygdrive/c/Program Files/x.
+pub fn cygwin_path(p: &Path) -> String {
+    let s = p.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
+    let b = s.as_bytes();
+    if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
+        format!("/cygdrive/{}{}", (b[0] as char).to_ascii_lowercase(), &s[2..])
+    } else {
+        s
+    }
 }
 
 /// The file types creatives lose, by PhotoRec's own names. Searching for
@@ -592,6 +614,13 @@ fn hidden(mut cmd: Command) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_paths_for_cygwin() {
+        assert_eq!(cygwin_path(Path::new(r"C:\Program Files\G-Rescue\engines\terminfo")), "/cygdrive/c/Program Files/G-Rescue/engines/terminfo");
+        assert_eq!(cygwin_path(Path::new(r"\\?\D:\x\terminfo")), "/cygdrive/d/x/terminfo");
+        assert_eq!(cygwin_path(Path::new("/Applications/G-Rescue.app/engines/terminfo")), "/Applications/G-Rescue.app/engines/terminfo");
+    }
 
     #[test]
     fn reads_one_folder_from_fls() {

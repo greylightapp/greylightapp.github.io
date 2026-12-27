@@ -49,15 +49,19 @@ def main():
         sys.exit(1)
     jp = os.path.join(work, "job.json")
     json.dump(job, open(jp, "w"))
-    r = subprocess.run([app, "--engine-runner", jp], timeout=300)
+    # Run like a normal double-click on a user's PC: no terminal settings at all.
+    # (CI machines set TERM, which once hid a Windows deep-scan failure.)
+    env = {k: v for k, v in os.environ.items() if k not in ("TERM", "TERMINFO")}
+    r = subprocess.run([app, "--engine-runner", jp], timeout=300, env=env)
     print("runner exit code", r.returncode)
 
-    found = []
+    found, errors = [], []
     for line in open(os.path.join(work, "events.jsonl")):
         e = json.loads(line)
         if e["type"] == "found":
             found.append(e["file"])
         if e["type"] == "error":
+            errors.append(e["message"])
             print("::error::" + e["message"])
     got = set()
     for f in found:
@@ -66,7 +70,12 @@ def main():
     sources = sorted({f["source"] for f in found})
     msg = f"{sys.platform}: packed app recovered {len(manifest) - len(missing)}/{len(manifest)} deleted photos (engines used: {', '.join(sources) or 'none'})"
     print(("::notice::" if not missing else "::error::") + msg)
-    sys.exit(1 if missing or r.returncode != 0 else 0)
+    # Both engines must work: a deep-scan error fails the build even when the
+    # quick scan alone brought every photo back.
+    logs = [os.path.join(d, f) for d, _, fs in os.walk(work) for f in fs if f == "photorec.log"]
+    searched = any("Pass " in open(l, errors="replace").read() for l in logs)
+    print(("::notice::" if searched else "::error::") + f"deep scan engine {'searched the card' if searched else 'never started searching'}")
+    sys.exit(1 if missing or errors or not searched or r.returncode != 0 else 0)
 
 
 if __name__ == "__main__":

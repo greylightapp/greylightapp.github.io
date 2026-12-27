@@ -518,3 +518,4 @@ main.enter .kinds li { animation: rise .5s calc(.12s + var(--i) * .05s) var(--ou
 .up-vers strong { color: var(--text); font-family: Sora, Inter, sans-serif; }
 .up-how { margin: 14px auto 0; max-width: 420px; font-size: 13px; color: var(--soft); animation: rise .45s .46s var(--out) both; }
 .up-actions { justify-content: center; animation: rise .45s .54s var(--out) both; }
+.scan-head .muted, .muted { color: var(--soft); font-size: 13px; }

@@ -311,6 +311,10 @@ function renderScan(st: ScanState): void {
   } else if (st.code === "card_gone") {
     title = "The card was disconnected";
     sub = "Plug it back in, wait a few seconds, then pick it again. Nothing on it was changed.";
+  } else if (failed && st.total && !fast) {
+    // The quick scan worked; only the deep scan had a problem. The files are real: lead with them.
+    title = `Found ${st.total.toLocaleString()} file${st.total === 1 ? "" : "s"}`;
+    sub = `The deep search couldn't finish, so some older files may still be missing. These ones are ready to recover. <span class="muted">(${esc(st.error || "")})</span>`;
   } else if (failed) {
     title = "The scan couldn't finish";
     sub = fast
@@ -549,7 +553,8 @@ async function beginScan(drive: Drive, skipCheck: boolean): Promise<void> {
         st.done = true; st.stopped = e.stopped; st.waiting = false;
         st.elapsed = Math.max(st.elapsed, e.elapsed_secs);
         if (tooFast(st)) noteProblem(`scan ended after ${st.elapsed}s on a ${st.drive.size_bytes} byte drive`);
-        track(st.error || tooFast(st) ? "scan_failed" : "scan_done", st.total, st.bytes);
+        if (st.error || tooFast(st)) track("scan_failed", st.total, st.bytes, st.error ? (st.code ? `${st.code}: ${st.error}` : st.error) : `ended after ${st.elapsed}s on a ${formatSize(st.drive.size_bytes)} drive`);
+        else track("scan_done", st.total, st.bytes);
         finish();
         break;
     }
@@ -567,7 +572,7 @@ async function beginScan(drive: Drive, skipCheck: boolean): Promise<void> {
     st.waiting = false;
     noteProblem(st.error);
     const declined = /Permission wasn't given/i.test(st.error);
-    if (!declined) track("scan_failed");
+    if (!declined) track("scan_failed", 0, 0, `could not start: ${st.error}`);
     st.done = true;
     finish();
     if (declined) { scan = null; error = st.error; render(); return; }

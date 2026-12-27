@@ -265,12 +265,31 @@ pub fn report(app: &AppHandle, event: &str, extra: Value, time_zone: &str) {
 
 /// Called by the window: app opened, scan finished, files recovered.
 #[tauri::command]
-pub fn track(app: AppHandle, event: String, files: Option<u64>, bytes: Option<u64>, time_zone: String) {
+pub fn track(app: AppHandle, event: String, files: Option<u64>, bytes: Option<u64>, why: Option<String>, time_zone: String) {
     let allowed = ["app_open", "scan_done", "scan_failed", "recovered"];
     if !allowed.contains(&event.as_str()) {
         return;
     }
-    report(&app, &event, json!({ "files": files.unwrap_or(0), "bytes": bytes.unwrap_or(0) }), &time_zone);
+    let mut extra = json!({ "files": files.unwrap_or(0), "bytes": bytes.unwrap_or(0) });
+    if event == "scan_failed" {
+        if let Some(w) = why.map(|w| clean_reason(&w)).filter(|w| !w.is_empty()) {
+            extra["why"] = json!(w);
+        }
+    }
+    report(&app, &event, extra, &time_zone);
+}
+
+/// Why a scan failed, made safe to send: no folder or file paths, no user
+/// names, at most 200 characters. Lets the admin site show real causes.
+pub fn clean_reason(why: &str) -> String {
+    let mut out: Vec<String> = vec![];
+    for w in why.split_whitespace() {
+        // Any word with a slash is treated as part of a path (paths can hold spaces, so "Program Files\\x" splits).
+        let path_like = w.contains('\\') || (w.contains('/') && !w.starts_with("http"));
+        out.push(if path_like { "[path]".to_string() } else { w.to_string() });
+    }
+    let s = out.join(" ");
+    s.chars().take(200).collect()
 }
 
 pub const FEEDBACK_KINDS: [&str; 4] = ["suggestion", "problem", "question", "other"];
@@ -328,6 +347,14 @@ mod tests {
         assert_eq!(query_value("a=1&name=Taha%20K&e=x%40y.com", "name").unwrap(), "Taha K");
         assert_eq!(url_decode("a%2Bb+c"), "a+b c");
     }
+    #[test]
+    fn failure_reasons_carry_no_paths() {
+        let r = clean_reason("engine_failed: Cannot create file C:\\Users\\ali\\AppData\\x.jpg and /Users/taha/Pictures/a.jpg on \\\\.\\PhysicalDrive2");
+        assert!(!r.contains("ali") && !r.contains("taha") && r.contains("[path]") && r.starts_with("engine_failed: Cannot create file"));
+        assert!(clean_reason(&"x ".repeat(300)).chars().count() <= 200);
+        assert_eq!(clean_reason("see https://www.cgsecurity.org now"), "see https://www.cgsecurity.org now");
+    }
+
     #[test]
     fn checks_feedback() {
         assert_eq!(clean_feedback("problem", "  Scan stuck at 40%  ", Some(4)).unwrap(), ("Scan stuck at 40%".to_string(), 4));

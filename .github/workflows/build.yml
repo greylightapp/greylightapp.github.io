@@ -49,6 +49,13 @@ jobs:
           Expand-Archive testdisk.zip -DestinationPath tmp-testdisk
           $td = (Get-ChildItem tmp-testdisk -Recurse -Filter photorec_win.exe | Select-Object -First 1).Directory
           Copy-Item "$($td.FullName)\*.exe","$($td.FullName)\*.dll" $dest
+          # PhotoRec is a Cygwin program: without its "terminfo" folder every deep scan stops at once
+          # ("The terminfo file '63\cygwin' is missing"). Ship it, and stop the build if it's not there.
+          $ti = Get-ChildItem tmp-testdisk -Recurse -Directory -Filter terminfo | Select-Object -First 1
+          if (-not $ti) { Get-ChildItem tmp-testdisk -Recurse | Select-Object FullName; throw "::error::terminfo folder not found in the TestDisk zip" }
+          Copy-Item $ti.FullName "$dest\terminfo" -Recurse
+          if (-not (Test-Path "$dest\terminfo\63\cygwin")) { Get-ChildItem "$dest\terminfo" -Recurse | Select-Object FullName; throw "::error::terminfo\63\cygwin is missing" }
+          "terminfo packed: $((Get-ChildItem "$dest\terminfo" -Recurse -File).Count) files"
           # The Sleuth Kit for Windows (quick scan); the app still works with the deep scan if this is missing.
           try {
             $rel = Invoke-RestMethod https://api.github.com/repos/sleuthkit/sleuthkit/releases/latest -Headers @{ Authorization = "Bearer ${{ github.token }}" }
@@ -95,7 +102,10 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Get-ChildItem target -Recurse -Filter g-rescue.exe | Where-Object { $_.FullName -match 'release' -and $_.FullName -notmatch 'deps' } | Select-Object -First 1).FullName
-          python tests/robot/installed_app_test.py $exe app/src-tauri/engines
+          # Use the engines folder exactly as the build laid it out next to the app.
+          $eng = Join-Path (Split-Path $exe) "engines"
+          if (-not (Test-Path "$eng\terminfo\63\cygwin")) { throw "::error::the built app has no engines\terminfo folder" }
+          python tests/robot/installed_app_test.py $exe $eng
       - uses: actions/upload-artifact@v4
         with:
           name: g-rescue-${{ matrix.name }}

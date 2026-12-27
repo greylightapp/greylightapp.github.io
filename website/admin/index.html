@@ -62,6 +62,12 @@ td.main { color: var(--text); }
 .ev.recovered { color: var(--ink); background: var(--text); border-color: var(--text); }
 .ev.scan_done { color: var(--text); border-color: #6b6b72; }
 .ev.scan_failed { color: #f0b46a; border-color: #6b5434; }
+.evwhy { margin-top: 4px; max-width: 340px; font-size: 11.5px; line-height: 1.4; color: #f0b46a; opacity: .85; white-space: normal; }
+.fails { display: grid; gap: 8px; }
+.fail { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.fail b { font: 700 22px var(--head); color: #f0b46a; text-align: center; }
+.fail .r { color: var(--text); font-size: 13.5px; word-break: break-word; }
+.fail .o { color: var(--text3); font-size: 12px; white-space: nowrap; }
 input.q { background: var(--ink); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 10px; width: 220px; }
 .empty { color: var(--text3); padding: 24px 0; text-align: center; }
 .gate { min-height: calc(100vh - 62px); display: grid; place-items: center; text-align: center; }
@@ -141,6 +147,12 @@ select.q { width: auto; }
       <div class="card reports"><h2><span>User reports <small>feedback sent from the app's Feedback button · newest first</small></span><span class="tools"><div class="seg" id="fstat"><button data-s="new" class="on">New</button><button data-s="all">All</button><button data-s="done">Done</button></div><select class="q" id="fkind"><option value="">Every kind</option><option value="problem">Problems</option><option value="suggestion">Ideas</option><option value="question">Questions</option><option value="other">Something else</option></select><input class="q" id="fq" placeholder="Search messages, names"></span></h2>
         <div class="rsum" id="rsum"></div>
         <div class="fbl" id="fbl"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="card"><h2><span>Why scans fail <small>from the reason the app sends with each failed scan (2.2.1 and newer) · in the chosen period</small></span></h2>
+        <div class="fails" id="fails"></div>
       </div>
     </div>
 
@@ -239,9 +251,10 @@ function render() {
   list('zones', count(pool, u => u.timeZone || 'Unknown'), 6);
 
   const byId = Object.fromEntries(users.map(u => [u.id, u]));
-  $('events').innerHTML = ev.slice(0, 300).map(e => { const u = byId[e.uid] || {}; return `<tr><td>${fmtT(e.at)}</td><td class="main">${esc(u.name || u.email || 'Deleted account')}</td><td><span class="ev ${esc(e.type)}">${esc(EVT[e.type] || e.type)}</span></td><td>${esc(countryName(e.country))}</td><td>${esc(e.timeZone || '–')}</td><td>${esc(OS[e.appOs] || e.appOs || '–')} ${esc(e.appVersion || '')}</td><td>${e.files ? fmtN(e.files) : '–'}</td><td>${e.bytes ? fmtB(e.bytes) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">No activity ${label} yet.</td></tr>`;
+  $('events').innerHTML = ev.slice(0, 300).map(e => { const u = byId[e.uid] || {}; return `<tr><td>${fmtT(e.at)}</td><td class="main">${esc(u.name || u.email || 'Deleted account')}</td><td><span class="ev ${esc(e.type)}">${esc(EVT[e.type] || e.type)}</span>${e.why ? `<div class="evwhy">${esc(e.why)}</div>` : ''}</td><td>${esc(countryName(e.country))}</td><td>${esc(e.timeZone || '–')}</td><td>${esc(OS[e.appOs] || e.appOs || '–')} ${esc(e.appVersion || '')}</td><td>${e.files ? fmtN(e.files) : '–'}</td><td>${e.bytes ? fmtB(e.bytes) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="8" class="empty">No activity ${label} yet.</td></tr>`;
   renderUsers();
   renderFeedback();
+  renderFails(ev);
 }
 
 function count(arr, key) { const m = new Map(); for (const x of arr) { const k = key(x); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); }
@@ -265,6 +278,21 @@ function downloadCsv() {
   const blob = new Blob([[cols.join(','), ...rows].join('\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `g-rescue-users-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click(); URL.revokeObjectURL(a.href);
+}
+
+// Why scans fail: group failed scans by their reason (numbers and paths blurred so the same cause groups together)
+function renderFails(ev) {
+  const failed = ev.filter(e => e.type === 'scan_failed');
+  const groups = new Map();
+  for (const e of failed) {
+    const key = e.why ? String(e.why).replace(/\d+(\.\d+)?/g, '#').slice(0, 120) : '';
+    const g = groups.get(key) || { why: e.why || '', n: 0, os: {}, people: new Set() };
+    g.n++; g.os[OS[e.appOs] || e.appOs || '?'] = (g.os[OS[e.appOs] || e.appOs || '?'] || 0) + 1; g.people.add(e.uid);
+    groups.set(key, g);
+  }
+  const rows = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 12);
+  $('fails').innerHTML = rows.map(g => `<div class="fail"><b>${g.n}</b><span class="r">${g.why ? esc(g.why) : '<span style="color:var(--text3)">No reason recorded (sent by app 2.2.0 and older)</span>'}</span><span class="o">${Object.entries(g.os).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')} · ${g.people.size} ${g.people.size === 1 ? 'person' : 'people'}</span></div>`).join('')
+    || '<div class="empty">No failed scans in this period.</div>';
 }
 
 // User reports
