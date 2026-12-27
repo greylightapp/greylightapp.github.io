@@ -6,7 +6,7 @@
 
 :root {
   --ink: #0b0b0d; --ink2: #121215; --ink3: #1a1a1f; --line: #26262c; --line2: #34343b;
-  --text: #f4f4f6; --text2: #a9a9af; --text3: #74747b; --graphite: #4a4a50;
+  --text: #f4f4f6; --text2: #a9a9af; --text3: #8a8a91; --graphite: #4a4a50;
   --head: Sora, Inter, system-ui, sans-serif; --body: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: dark;
 }
@@ -137,7 +137,85 @@ footer nav { display: flex; gap: 20px; flex-wrap: wrap; }
   .steps, .feats { grid-template-columns: 1fr; }
   .devices { grid-template-columns: 1fr 1fr; }
   .open { grid-template-columns: 1fr; }
-  .nav nav a:not(.pill) { display: none; }
 }
 @media (max-width: 520px) { .brand small { display: none; } .g-meta { gap: 8px 16px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- shared header: desktop links, phone menu ---------- */
+.nav nav a { padding: 8px 2px; }
+.nav nav a[aria-current="page"] { color: var(--text); }
+.nav nav a[aria-current="page"]::after { content: ''; display: block; height: 2px; margin-top: 4px; border-radius: 2px; background: var(--text); }
+.menu-btn { display: none; width: 44px; height: 44px; margin-left: 4px; border-radius: 12px; border: 1px solid var(--line2); background: var(--ink2); color: var(--text); cursor: pointer; position: relative; }
+.menu-btn span { position: absolute; left: 13px; right: 13px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .25s, top .25s; }
+.menu-btn span:first-child { top: 17px; } .menu-btn span:last-child { top: 25px; }
+.nav.menu-on .menu-btn span:first-child { top: 21px; transform: rotate(45deg); }
+.nav.menu-on .menu-btn span:last-child { top: 21px; transform: rotate(-45deg); }
+.mnav { border-top: 1px solid var(--line); background: rgba(11,11,13,.97); }
+.nav .mnav .wrap { display: grid; grid-template-columns: 1fr; height: auto; justify-content: stretch; align-items: stretch; gap: 2px; padding: 12px 0 22px; }
+.mnav { max-height: calc(100dvh - 68px); overflow-y: auto; }
+.mnav a:not(.btn) { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: 0 4px; text-decoration: none; color: var(--text); font: 600 17px var(--head); border-bottom: 1px solid var(--line); }
+.mnav a:not(.btn)::after { content: '›'; color: var(--text3); font-size: 22px; }
+.mnav .btn { margin-top: 16px; justify-content: center; }
+.js .mnav:not([hidden]) .wrap > * { animation: mnav-in .35s cubic-bezier(.2,.8,.2,1) both; }
+.mnav .wrap > *:nth-child(2) { animation-delay: .03s; } .mnav .wrap > *:nth-child(3) { animation-delay: .06s; } .mnav .wrap > *:nth-child(4) { animation-delay: .09s; } .mnav .wrap > *:nth-child(5) { animation-delay: .12s; } .mnav .wrap > *:nth-child(6) { animation-delay: .15s; } .mnav .wrap > *:nth-child(n+7) { animation-delay: .18s; }
+@keyframes mnav-in { from { opacity: 0; transform: translateY(-8px); } }
+html.menu-open { overflow: hidden; }
+@media (max-width: 980px) {
+  .nav nav a:not(.pill) { display: none; }
+  .menu-btn { display: inline-block; }
+}
+/* keep the logo and button on one line */
+.brand, .nav nav a.pill { white-space: nowrap; }
+@media (max-width: 380px) { .nav nav a.pill { padding: 9px 12px; font-size: 13px; } }
+
+/* ---------- shared footer ---------- */
+footer.site-foot { padding: 64px 0 36px; font-size: 14px; }
+footer.site-foot .wrap { display: grid; }
+.foot-grid { grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 32px; }
+.foot-brand p { margin: 14px 0 0; max-width: 330px; color: var(--text2); line-height: 1.6; }
+.foot-ver { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: 999px; font-size: 13px; color: var(--text2) !important; }
+.foot-ver i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 10px 1px rgba(74,222,128,.6); }
+.foot-ver b { color: var(--text); }
+footer.site-foot h4 { margin: 4px 0 12px; font: 600 12px var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text3); }
+footer.site-foot .foot-grid > div:not(.foot-brand) a { display: block; padding: 7px 0; color: var(--text2); }
+footer.site-foot a:hover { color: var(--text); }
+.foot-base { margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--line); display: flex !important; flex-wrap: wrap; justify-content: space-between; gap: 10px; color: var(--text3); font-size: 13px; }
+@media (max-width: 860px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
+
+/* ---------- "New" pill in the hero ---------- */
+a.tag.new { text-decoration: none; color: var(--text2); transition: border-color .2s, background .2s; }
+a.tag.new:hover { border-color: var(--text3); background: rgba(255,255,255,.04); color: var(--text); }
+a.tag.new b { color: #0b0b0d; background: #ffc83d; border-radius: 999px; padding: 1px 8px; font: 700 11px var(--body); letter-spacing: .06em; text-transform: uppercase; }
+a.tag.new .arr { transition: transform .2s; } a.tag.new:hover .arr { transform: translateX(3px); }
+
+/* ---------- What's new ---------- */
+.nw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; }
+.nw { position: relative; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(180deg, var(--ink2), var(--ink)); padding: 26px; overflow: hidden; }
+.nw.wide { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; }
+.nw .v { display: inline-block; font: 600 12px var(--head); color: var(--text2); border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; }
+.nw .v.fresh { color: #0b0b0d; background: #ffc83d; border-color: #ffc83d; }
+.nw h3 { margin: 16px 0 8px; font: 600 20px/1.25 var(--head); letter-spacing: -.01em; }
+.nw p { margin: 0; color: var(--text2); font-size: 15px; }
+.nw .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--ink3); border: 1px solid var(--line2); margin-bottom: 18px; }
+.nw .ico svg { width: 22px; height: 22px; }
+/* the little update pop-up inside the big card */
+.upmock { border: 1px solid var(--line2); border-radius: 18px; background: #16161a; padding: 22px; text-align: center; box-shadow: 0 30px 60px -30px rgba(0,0,0,.9); }
+.upmock .arrow { width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px; background: var(--text); color: var(--ink); display: grid; place-items: center; }
+.js .upmock .arrow svg { animation: up-bob 1.8s ease-in-out infinite; }
+@keyframes up-bob { 50% { transform: translateY(-4px); } }
+.upmock .t { font: 600 16px var(--head); margin: 0 0 4px; color: var(--text); }
+.upmock .s { font-size: 12.5px; color: var(--text3); margin: 0 0 14px; }
+.upmock .bar { height: 8px; border-radius: 99px; background: var(--ink3); overflow: hidden; }
+.upmock .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--text); }
+.js .nw.in .upmock .bar i { animation: up-fill 3.2s cubic-bezier(.4,0,.2,1) .4s infinite; }
+@keyframes up-fill { 0% { width: 0; } 70%, 100% { width: 100%; } }
+.upmock .btns { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+.upmock .btns span { font: 600 12.5px var(--body); padding: 7px 14px; border-radius: 10px; border: 1px solid var(--line2); color: var(--text2); }
+.upmock .btns span.go { background: var(--text); color: var(--ink); border-color: var(--text); }
+.bellmock { position: absolute; right: 22px; top: 22px; }
+.bellmock .b { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line2); display: grid; place-items: center; color: var(--text); position: relative; }
+.bellmock .b em { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: #ff4d4d; color: #fff; font: 700 11px/18px var(--body); font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--ink2); }
+.js .nw.in .bellmock .b svg { animation: ring 2.6s ease-in-out .6s infinite; transform-origin: 50% 3px; }
+@keyframes ring { 0%, 25%, 100% { transform: rotate(0); } 5%, 15% { transform: rotate(14deg); } 10%, 20% { transform: rotate(-14deg); } }
+.nw-note { margin: 22px 0 0; color: var(--text3); font-size: 14px; }
+@media (max-width: 900px) { .nw-grid { grid-template-columns: 1fr; } .nw.wide { grid-column: auto; grid-template-columns: 1fr; } }

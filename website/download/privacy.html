@@ -4,23 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · G-Rescue by Greylight</title>
+<link rel="canonical" href="https://g-rescue.web.app/privacy">
+<meta name="description" content="What G-Rescue keeps, what it never collects (your files never leave your computer), and how to delete your account.">
+<meta property="og:title" content="Privacy · G-Rescue by Greylight">
+<meta property="og:description" content="What G-Rescue keeps, what it never collects (your files never leave your computer), and how to delete your account.">
+<meta property="og:image" content="https://g-rescue.web.app/og.png">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="nav scrolled">
   <div class="wrap">
-    <a class="brand" href="/">
+    <a class="brand" href="/" aria-label="G-Rescue by Greylight, home">
       <svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lg" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lg)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg>
       G-Rescue <small>by Greylight</small>
     </a>
-    <nav><a href="/install">Install guide</a><a href="/recover">How to recover</a><a class="pill" href="/#download">Download free</a></nav>
+    <nav aria-label="Main"><a href="/#how">How it works</a><a href="/#new">What's new</a><a href="/install">Install guide</a><a href="/recover">Recover guide</a><a href="/#faq">FAQ</a><a class="pill" href="/#download">Download free</a><button class="menu-btn" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span><span></span></button></nav>
+  </div>
+  <div class="mnav" id="mnav" hidden>
+    <div class="wrap"><a href="/#how">How it works</a><a href="/#new">What's new</a><a href="/install">Install guide</a><a href="/recover">Recover guide</a><a href="/#faq">FAQ</a><a href="/iphone">iPhone photos</a><a href="/privacy" aria-current="page">Privacy</a><a class="btn primary" href="/#download">Download free</a></div>
   </div>
 </header>
 
 <main class="page">
   <div class="wrap">
-    <p class="eyebrow">Last updated 20 December 2026</p>
+    <p class="eyebrow">Last updated 27 December 2026</p>
     <h1>Privacy</h1>
     <p>G-Rescue by Greylight is a free data recovery app created and owned by Taha Kota and published under the Greylight name. This page explains what G-Rescue knows about you, why, and how to remove it. The short version: <strong>your files, photos and file names never leave your computer.</strong></p>
 
@@ -45,7 +53,10 @@
 
     <h2>Who can see it</h2>
     <p>Only Greylight's admin account can read this information. It is stored with Google Firebase, in Google's European data centres. We don't sell it, share it with advertisers, or use it for ads.</p>
-    <p>G-Rescue uses three outside services: <strong>Google Firebase</strong> for sign-in and storing the details above, <strong>Cloudflare</strong> to work out your country from your connection, and <strong>GitHub</strong>, where G-Rescue's code is kept.</p>
+    <p>G-Rescue uses three outside services: <strong>Google Firebase</strong> for sign-in, storing the details above and the news shown in the app, <strong>Cloudflare</strong> to work out your country from your connection, and <strong>GitHub</strong>, where G-Rescue's code is kept and where new versions are downloaded from.</p>
+
+    <h2>Updates and news in the app</h2>
+    <p>G-Rescue checks our website for a new version when it opens and every few hours while it's open, and reads the news from Greylight shown in its inbox. These checks send nothing about you or your files. When you press <strong>Update now</strong>, the new version is downloaded from GitHub and checked against its published fingerprint before it's installed.</p>
 
     <h2>Deleting your account</h2>
     <p>In G-Rescue, open the account menu and press <strong>Delete my account</strong>. Your record and sign-in are removed straight away. You can also email us and we'll delete everything within 30 days.</p>
@@ -62,11 +73,19 @@
   </div>
 </main>
 
-<footer>
-  <div class="wrap">
-    <div>G-Rescue by Greylight · Created and owned by <b>Taha Kota</b> · Free and open source (GPL).</div>
-    <nav><a href="/">Home</a><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact</a></nav>
+<footer class="site-foot">
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lgf" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lgf)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg> G-Rescue <small>by Greylight</small></a>
+      <p>Free data recovery for photographers, videographers and designers. Your files never leave your computer.</p>
+      <p class="foot-ver"><i></i>Latest version <b data-latest>2.3.1</b> · Mac and Windows</p>
+    </div>
+    <div><h4>G-Rescue</h4><a href="/#download">Download free</a><a href="/#new">What's new</a><a href="/#which">Which download?</a><a href="/#faq">FAQ</a></div>
+    <div><h4>Guides</h4><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone photos</a></div>
+    <div><h4>About</h4><a href="/#creator">Created by Taha Kota</a><a href="/privacy">Privacy</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact us</a></div>
   </div>
+  <div class="wrap foot-base"><span>© 2026 Taha Kota · G-Rescue by Greylight · Free and open source (GPL)</span><span>Uses PhotoRec and The Sleuth Kit</span></div>
 </footer>
+<script src="site.js" defer></script>
 </body>
 </html>

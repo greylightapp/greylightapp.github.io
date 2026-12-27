@@ -4,7 +4,7 @@
   var IO = 'IntersectionObserver' in window;
 
   // ---- new blocks rise in like the rest of the page ----
-  var sel = '.moment, .word, .scan-card, .picker, .phone, .cells, .flow, .ticks li, .creator-meta';
+  var sel = '.moment, .word, .scan-card, .picker, .phone, .cells, .flow, .ticks li, .creator-meta, .nw';
   var rio = IO ? new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); rio.unobserve(e.target); } });
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }) : null;

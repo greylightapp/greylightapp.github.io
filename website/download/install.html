@@ -8,6 +8,7 @@
 <meta property="og:title" content="How to install G-Rescue on Mac and Windows">
 <meta property="og:description" content="Step-by-step install guide with animated walkthroughs for Mac (Apple chip and Intel) and Windows (x64 and ARM).">
 <meta property="og:image" content="https://g-rescue.web.app/og.png">
+<link rel="canonical" href="https://g-rescue.web.app/install">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="guide.css">
@@ -15,11 +16,14 @@
 <body>
 <header class="nav scrolled">
   <div class="wrap">
-    <a class="brand" href="/">
+    <a class="brand" href="/" aria-label="G-Rescue by Greylight, home">
       <svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lg" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lg)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg>
       G-Rescue <small>by Greylight</small>
     </a>
-    <nav><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone</a><a class="pill" href="/#download">Download free</a></nav>
+    <nav aria-label="Main"><a href="/#how">How it works</a><a href="/#new">What's new</a><a href="/install" aria-current="page">Install guide</a><a href="/recover">Recover guide</a><a href="/#faq">FAQ</a><a class="pill" href="/#download">Download free</a><button class="menu-btn" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span><span></span></button></nav>
+  </div>
+  <div class="mnav" id="mnav" hidden>
+    <div class="wrap"><a href="/#how">How it works</a><a href="/#new">What's new</a><a href="/install" aria-current="page">Install guide</a><a href="/recover">Recover guide</a><a href="/#faq">FAQ</a><a href="/iphone">iPhone photos</a><a href="/privacy">Privacy</a><a class="btn primary" href="/#download">Download free</a></div>
   </div>
 </header>
 
@@ -71,18 +75,27 @@
         <details><summary>Why does G-Rescue ask for my password or "Yes"?</summary><p>To find deleted files, G-Rescue reads the card directly, below the normal file list. Mac and Windows only allow that with your permission. G-Rescue only reads; it never changes the card.</p></details>
         <details><summary>Mac: G-Rescue asks for Full Disk Access</summary><p>Your Mac only lets an app read a whole memory card after you allow it once. When G-Rescue asks, press <strong>Open Privacy &amp; Security</strong>, turn on <strong>G-Rescue</strong> under <strong>Full Disk Access</strong> (press <strong>+</strong> and choose it from Applications if it isn't listed), then press <strong>Quit &amp; Reopen</strong>. After installing a new version, turn it off and on again.</p></details>
         <details><summary>Sign-in doesn't come back to the app</summary><p>Keep G-Rescue open while you choose your account in the browser. If the browser page stays open, close it and press <b>Continue with Google</b> in G-Rescue again.</p></details>
+        <details><summary>How do I update to a new version?</summary><p>From version 2.3, G-Rescue checks for updates by itself. When one is ready, a pop-up appears: press <b>Update now</b> and it downloads, checks and installs the update, then reopens. On an older version, download the new one from <a href="/#download">the home page</a> once. On a Mac, switch G-Rescue off and on again in Full Disk Access after updating.</p></details>
         <details><summary>How do I uninstall it?</summary><p><b>Mac:</b> drag G-Rescue from Applications to the Bin. <b>Windows:</b> Settings › Apps › Installed apps › G-Rescue › Uninstall. Files you recovered stay where you saved them.</p></details>
       </div>
     </div>
   </div>
 </section>
 </main>
-<footer>
-  <div class="wrap">
-    <div>G-Rescue by Greylight · Created and owned by <b>Taha Kota</b> · Free and open source (GPL).</div>
-    <nav><a href="/">Home</a><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone guide</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact</a></nav>
+<footer class="site-foot">
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="lgf" x1="30" y1="40" x2="170" y2="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4A50"/><stop offset=".55" stop-color="#A9A9AF"/><stop offset="1" stop-color="#F4F4F6"/></linearGradient></defs><path d="M141.49 53.93 A62 62 0 1 0 162 100 L108 100" fill="none" stroke="url(#lgf)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="104" cy="100" r="10" fill="#fff"/></svg> G-Rescue <small>by Greylight</small></a>
+      <p>Free data recovery for photographers, videographers and designers. Your files never leave your computer.</p>
+      <p class="foot-ver"><i></i>Latest version <b data-latest>2.3.1</b> · Mac and Windows</p>
+    </div>
+    <div><h4>G-Rescue</h4><a href="/#download">Download free</a><a href="/#new">What's new</a><a href="/#which">Which download?</a><a href="/#faq">FAQ</a></div>
+    <div><h4>Guides</h4><a href="/install">Install guide</a><a href="/recover">How to recover</a><a href="/iphone">iPhone photos</a></div>
+    <div><h4>About</h4><a href="/#creator">Created by Taha Kota</a><a href="/privacy">Privacy</a><a href="mailto:greylightcompany53@gmail.com?subject=G-Rescue">Contact us</a></div>
   </div>
+  <div class="wrap foot-base"><span>© 2026 Taha Kota · G-Rescue by Greylight · Free and open source (GPL)</span><span>Uses PhotoRec and The Sleuth Kit</span></div>
 </footer>
+<script src="site.js" defer></script>
 <script type="module">
 import { GuidePlayer, guessDevice } from './guide.js';
 import { macInstall, winInstall } from './guide-scenes.js';
