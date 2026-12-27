@@ -292,6 +292,68 @@ pub fn clean_reason(why: &str) -> String {
     s.chars().take(200).collect()
 }
 
+/// One message from Greylight, sent from the admin site's Announcements.
+#[derive(Serialize)]
+pub struct News {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub link: String,
+    pub kind: String,
+    pub important: bool,
+    pub at: u64,
+}
+
+fn fs_str(f: &Value, k: &str) -> String {
+    f.get(k).and_then(|v| v.get("stringValue")).and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+fn fs_num(f: &Value, k: &str) -> u64 {
+    let v = f.get(k);
+    v.and_then(|v| v.get("integerValue")).and_then(|v| v.as_str()).and_then(|s| s.parse().ok())
+        .or_else(|| v.and_then(|v| v.get("doubleValue")).and_then(|v| v.as_f64()).map(|d| d as u64))
+        .unwrap_or(0)
+}
+
+/// Reads a Firestore list of announcements into News, newest first. Only
+/// https links are kept, so a message can't open anything else.
+pub fn parse_news(body: &Value) -> Vec<News> {
+    let mut out: Vec<News> = body.get("documents").and_then(|d| d.as_array()).map(|docs| {
+        docs.iter().filter_map(|d| {
+            let f = d.get("fields")?;
+            let id = d.get("name")?.as_str()?.rsplit('/').next()?.to_string();
+            let title = fs_str(f, "title");
+            if title.is_empty() { return None; }
+            let link = fs_str(f, "link");
+            Some(News {
+                id, title, body: fs_str(f, "body"),
+                link: if link.starts_with("https://") { link } else { String::new() },
+                kind: fs_str(f, "kind"),
+                important: f.get("important").and_then(|v| v.get("booleanValue")).and_then(|v| v.as_bool()).unwrap_or(false),
+                at: fs_num(f, "at"),
+            })
+        }).collect()
+    }).unwrap_or_default();
+    out.sort_by(|a, b| b.at.cmp(&a.at));
+    out.truncate(30);
+    out
+}
+
+/// The latest announcements from Greylight for the in-app inbox.
+#[tauri::command]
+pub async fn news(app: AppHandle) -> Vec<News> {
+    let Some(s) = load(&app) else { return vec![] };
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(id) = id_token(&s) else { return vec![] };
+        let url = format!("https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents/grescue_news?pageSize=30&orderBy=at%20desc");
+        match ureq::get(&url).set("Authorization", &format!("Bearer {id}")).timeout(Duration::from_secs(10)).call() {
+            Ok(r) => r.into_json::<Value>().map(|v| parse_news(&v)).unwrap_or_default(),
+            Err(_) => vec![],
+        }
+    })
+    .await
+    .unwrap_or_default()
+}
+
 pub const FEEDBACK_KINDS: [&str; 4] = ["suggestion", "problem", "question", "other"];
 pub const FEEDBACK_MAX: usize = 4000;
 
@@ -347,6 +409,21 @@ mod tests {
         assert_eq!(query_value("a=1&name=Taha%20K&e=x%40y.com", "name").unwrap(), "Taha K");
         assert_eq!(url_decode("a%2Bb+c"), "a+b c");
     }
+    #[test]
+    fn reads_announcements() {
+        let body = serde_json::json!({"documents": [
+            {"name": "projects/g/databases/(default)/documents/grescue_news/a1", "fields": {"title": {"stringValue": "Old"}, "at": {"integerValue": "100"}}},
+            {"name": "projects/g/databases/(default)/documents/grescue_news/b2", "fields": {"title": {"stringValue": "New"}, "body": {"stringValue": "Hi"},
+              "link": {"stringValue": "javascript:alert(1)"}, "important": {"booleanValue": true}, "at": {"integerValue": "200"}, "kind": {"stringValue": "news"}}},
+            {"name": "projects/g/databases/(default)/documents/grescue_news/c3", "fields": {"body": {"stringValue": "no title"}}}
+        ]});
+        let n = parse_news(&body);
+        assert_eq!(n.len(), 2);
+        assert_eq!((n[0].id.as_str(), n[0].title.as_str(), n[0].important, n[0].link.as_str()), ("b2", "New", true, ""));
+        assert_eq!(n[1].title, "Old");
+        assert!(parse_news(&serde_json::json!({})).is_empty());
+    }
+
     #[test]
     fn failure_reasons_carry_no_paths() {
         let r = clean_reason("engine_failed: Cannot create file C:\\Users\\ali\\AppData\\x.jpg and /Users/taha/Pictures/a.jpg on \\\\.\\PhysicalDrive2");

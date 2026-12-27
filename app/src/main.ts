@@ -7,10 +7,11 @@ import "./styles.css";
 import { mark } from "./logo";
 import { ABOUT_BTN, openAbout } from "./about";
 import { FEEDBACK_BTN, openFeedback } from "./feedback";
+import { inboxBtn, openInbox, openNewsPop, refreshBadges, refreshInbox } from "./inbox";
 import { openUpdate } from "./updatepop";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
-import { Update, checkUpdate, noteProblem, openLink } from "./support";
+import { Update, checkUpdate, noteProblem } from "./support";
 import { canThumb, forget, thumb } from "./thumbs";
 import { discardScan, hasDiskAccess, openDiskAccessSettings, startScan, stopScan, type ErrorCode, type FoundFile, type Group, type ScanEvent, type Stage } from "./scan";
 import { showReview } from "./review";
@@ -90,6 +91,7 @@ document.addEventListener("click", (e) => {
   if ((e.target as HTMLElement).closest?.("#gl-chip")) openTeaserPopup();
   if ((e.target as HTMLElement).closest?.("#about-btn")) openAbout();
   if ((e.target as HTMLElement).closest?.("#feedback-btn")) openFeedback(null, account?.email ?? "");
+  if ((e.target as HTMLElement).closest?.("#inbox-btn")) openInbox();
 });
 let reviewing = false;
 let account: Account | null = null;
@@ -165,6 +167,7 @@ function renderSignIn(): void {
       track("app_open");
       signingIn = false;
       render(); refresh();
+      setTimeout(() => { checkForNews(); }, 1500);
     } catch (e) {
       signingIn = false; signInError = String(e); renderSignIn();
     }
@@ -186,7 +189,7 @@ function render(): void {
   const enter = lastStep !== homeStep ? " enter" : "";
   lastStep = homeStep;
   const notes = `
-    ${update && !updateHidden ? `<div class="note update" role="status"><span><strong>G-Rescue ${esc(update.version)} is out.</strong> ${esc(update.notes || "It has fixes and improvements.")}</span><span class="note-actions"><button class="ghost small" id="get-update">Download</button><button class="ghost small" id="hide-update" aria-label="Hide this notice">Later</button></span></div>` : ""}
+    ${update && !updateHidden ? `<div class="note update" role="status"><span><strong>G-Rescue ${esc(update.version)} is out.</strong> ${esc(update.notes || "It has fixes and improvements.")}</span><span class="note-actions"><button class="primary small" id="get-update">Update now</button><button class="ghost small" id="hide-update" aria-label="Hide this notice">Later</button></span></div>` : ""}
     ${accessOnNote ? `<p class="note ok" role="status"><span><strong>Full Disk Access is on.</strong> Pick your card and press Find my files.</span></p>` : ""}
     ${error ? `<p class="note warn" role="alert">${WARN}<span>${esc(error)} <a href="#" class="report-link">Report this problem</a></span></p>` : ""}`;
 
@@ -227,6 +230,7 @@ function render(): void {
     <div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div>
     <div class="top-actions">
       ${GL_CHIP}
+      ${inboxBtn()}
       ${FEEDBACK_BTN}
       ${ABOUT_BTN}
       ${homeStep === "where" ? `<button class="ghost" id="refresh" aria-label="Look for drives again">${REFRESH}<span>Refresh</span></button>` : ""}
@@ -264,7 +268,7 @@ function render(): void {
   app.querySelector("#report")?.addEventListener("click", () => { problemReport(); });
   app.querySelector("#suggest")?.addEventListener("click", () => { openFeedback("suggestion", account?.email ?? ""); });
   app.querySelector(".report-link")?.addEventListener("click", (e) => { e.preventDefault(); problemReport(); });
-  app.querySelector("#get-update")?.addEventListener("click", () => { if (update) openLink(update.url); });
+  app.querySelector("#get-update")?.addEventListener("click", () => { if (update) openUpdate(update); });
   app.querySelector("#hide-update")?.addEventListener("click", () => { updateHidden = true; render(); });
   app.querySelector("#signout")?.addEventListener("click", async () => { await signOut(); account = null; render(); });
   app.querySelector("#delete")?.addEventListener("click", async () => {
@@ -277,7 +281,7 @@ function render(): void {
 function problemReport(): void { openFeedback("problem", account?.email ?? ""); }
 
 function header(theme: "dark" | "light"): string {
-  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div><div class="top-actions">${GL_CHIP}${FEEDBACK_BTN}${ABOUT_BTN}</div></header>`;
+  return `<header class="top"><div class="brand">${mark(40, theme)}<span class="wordmark"><span class="g">G-</span>Rescue<small class="by">by Greylight</small></span></div><div class="top-actions">${GL_CHIP}${inboxBtn()}${FEEDBACK_BTN}${ABOUT_BTN}</div></header>`;
 }
 
 function tooFast(st: ScanState): boolean {
@@ -616,13 +620,28 @@ const opened = showSplash(
 );
 // Once per launch: is there a newer G-Rescue? Show a pop-up once the app is
 // open (never over a scan); the notice on the home screen stays until "Later".
-const demoUpdate = !inApp && location.search.includes("demo-update") ? { version: "2.2.0", notes: "Now with a Feedback button: send ideas, problems or questions straight from the app in a few taps. Plus live photo previews while you scan.", url: "https://g-rescue.web.app/#download" } : null;
-Promise.all([demoUpdate ? Promise.resolve(demoUpdate) : checkUpdate(), opened]).then(([u]) => {
-  if (!u) return;
-  update = u;
+const demoUpdate = !inApp && location.search.includes("demo-update") ? { version: "2.3.0", notes: "Update in one click, plus news from Greylight right inside the app.", url: "https://g-rescue.web.app/#download" } : null;
+// Updates and news: checked when the app opens and every 6 hours while it stays
+// open. Anything new gets a system notification and a badge on the bell; the
+// update pop-up shows once per launch, never over a scan.
+let updatePopShown = false;
+async function checkForNews(): Promise<void> {
+  const u = demoUpdate ?? (await checkUpdate());
+  const isNew = !!u && u.version !== update?.version;
+  if (u) update = u;
+  const important = await refreshInbox(update, () => { if (update) openUpdate(update); });
   if (scan) return;
-  render();
-  setTimeout(() => { if (!scan && update) openUpdate(update); }, 600);
+  if (isNew) render(); else refreshBadges();
+  if (update && !updatePopShown) {
+    updatePopShown = true;
+    setTimeout(() => { if (!scan && update) openUpdate(update); }, 600);
+  } else if (important) {
+    setTimeout(() => { if (!scan) openNewsPop(important); }, 600);
+  }
+}
+opened.then(() => {
+  checkForNews();
+  window.setInterval(checkForNews, 6 * 3600 * 1000);
 });
 // New cards appear by themselves: check again every few seconds.
 setInterval(() => { if (!scan && !access && account) refresh(); }, 3000);

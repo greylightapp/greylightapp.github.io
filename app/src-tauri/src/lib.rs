@@ -392,7 +392,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, account::send_feedback, update::check_update, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, thumbnail, open_folder, discard_scan])
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, account::send_feedback, update::check_update, update::install_update, account::news, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, thumbnail, open_folder, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }

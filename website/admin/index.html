@@ -105,6 +105,26 @@ input.q { background: var(--ink); border: 1px solid var(--line2); border-radius:
 select.q { width: auto; }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 1000px) { .rsum { grid-template-columns: repeat(2, 1fr); } .fb { grid-template-columns: 40px 1fr; } .fb .act { grid-column: 1 / -1; grid-row: auto; flex-direction: row; } }
+/* Announcements */
+.ann { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.ann form { display: grid; gap: 10px; align-content: start; }
+.ann label { font-size: 12px; color: var(--text3); display: grid; gap: 5px; }
+.ann input[type=text], .ann textarea, .ann select { width: 100%; background: var(--ink); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 11px; font: 14px var(--body); }
+.ann textarea { min-height: 96px; resize: vertical; }
+.ann .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ann .chk { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px; }
+.ann .send { display: flex; gap: 10px; align-items: center; }
+.ann .msg { font-size: 12.5px; color: var(--text3); }
+.ann .preview { border: 1px dashed var(--line2); border-radius: 14px; padding: 14px; }
+.ann .preview .pv { display: grid; grid-template-columns: 40px 1fr; gap: 12px; background: var(--ink3); border-radius: 12px; padding: 12px; }
+.ann .preview .pi { width: 40px; height: 40px; border-radius: 12px; background: var(--ink); display: grid; place-items: center; font-size: 19px; }
+.ann .preview h4 { margin: 0; font: 600 15px var(--head); color: var(--text); }
+.ann .preview p { margin: 4px 0 0; font-size: 13px; color: var(--text2); white-space: pre-wrap; }
+.ann .preview .pm { margin: 0 0 3px; font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; }
+.annl { display: grid; gap: 8px; margin-top: 12px; max-height: 300px; overflow: auto; }
+.annl .it { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.annl .it b { color: var(--text); font-weight: 600; } .annl .it span { color: var(--text3); font-size: 12px; }
+@media (max-width: 1000px) { .ann { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -143,6 +163,27 @@ select.q { width: auto; }
       <div class="kpi"><div class="l">Data recovered</div><div class="v" id="k-bytes">–</div><div class="s" id="k-bytes-s"></div></div>
     </div>
 
+    <div class="row" id="news-row">
+      <div class="card"><h2><span>Announcements <small>sends a message to every user's G-Rescue inbox · they get a notification when the app is open</small></span></h2>
+        <div class="ann">
+          <form id="annf">
+            <label>Title<input type="text" id="an-title" maxlength="120" placeholder="Greylight is coming" required></label>
+            <label>Message<textarea id="an-body" maxlength="1500" placeholder="Tell your users what's new or coming next."></textarea></label>
+            <div class="row2">
+              <label>Type<select id="an-kind"><option value="news">📣 News</option><option value="greylight">✨ Greylight</option><option value="update">⬆️ Update</option><option value="tip">💡 Tip</option></select></label>
+              <label>Link (optional, https)<input type="text" id="an-link" placeholder="https://g-rescue.web.app/"></label>
+            </div>
+            <label class="chk"><input type="checkbox" id="an-imp"> Important: also show it as a pop-up when people open the app</label>
+            <div class="send"><button class="b primary" id="an-send" type="submit">Send to everyone</button><span class="msg" id="an-msg"></span></div>
+          </form>
+          <div>
+            <div class="preview"><p class="pm">Preview in the app</p><div class="pv"><span class="pi" id="pv-i">📣</span><div><p class="pm" id="pv-k">News · now</p><h4 id="pv-t">Your title</h4><p id="pv-b">Your message</p></div></div></div>
+            <div class="annl" id="annl"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="row" id="reports-row">
       <div class="card reports"><h2><span>User reports <small>feedback sent from the app's Feedback button · newest first</small></span><span class="tools"><div class="seg" id="fstat"><button data-s="new" class="on">New</button><button data-s="all">All</button><button data-s="done">Done</button></div><select class="q" id="fkind"><option value="">Every kind</option><option value="problem">Problems</option><option value="suggestion">Ideas</option><option value="question">Questions</option><option value="other">Something else</option></select><input class="q" id="fq" placeholder="Search messages, names"></span></h2>
         <div class="rsum" id="rsum"></div>
@@ -178,7 +219,7 @@ select.q { width: auto; }
 </main>
 
 <script type="module">
-import { signInWithGoogle, onUser, signOut, loadUsers, loadEvents, loadFeedback, setFeedbackStatus, deleteFeedback, ADMIN_EMAIL } from './fb.js';
+import { signInWithGoogle, onUser, signOut, loadUsers, loadEvents, loadFeedback, setFeedbackStatus, deleteFeedback, loadNews, sendNews, deleteNews, ADMIN_EMAIL } from './fb.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -190,7 +231,7 @@ const fmtB = b => { b = num(b); if (b >= 1e12) return (b / 1e12).toFixed(2) + ' 
 const fmtT = ms => ms ? new Date(num(ms)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', scan_failed: 'Scan failed', recovered: 'Recovered' };
 
-let users = [], events = [], feedback = [], fstat = 'new', days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
+let users = [], events = [], feedback = [], news = [], fstat = 'new', days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
 
 $('in').addEventListener('click', async () => {
   $('in').disabled = true; $('gmsg').className = ''; $('gmsg').textContent = 'Signing in…';
@@ -215,7 +256,7 @@ onUser(async user => {
 
 async function load() {
   $('refresh').disabled = true; $('refresh').textContent = 'Loading…';
-  try { [users, events, feedback] = await Promise.all([loadUsers(), loadEvents(), loadFeedback().catch(() => [])]); render(); }
+  try { [users, events, feedback, news] = await Promise.all([loadUsers(), loadEvents(), loadFeedback().catch(() => []), loadNews().catch(() => [])]); render(); }
   catch (e) { $('events').innerHTML = `<tr><td colspan="8" class="empty err">Couldn't load data: ${esc(e.message || e)}</td></tr>`; }
   $('refresh').disabled = false; $('refresh').textContent = 'Refresh';
 }
@@ -255,6 +296,7 @@ function render() {
   renderUsers();
   renderFeedback();
   renderFails(ev);
+  renderNews();
 }
 
 function count(arr, key) { const m = new Map(); for (const x of arr) { const k = key(x); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); }
@@ -336,6 +378,42 @@ function renderFeedback() {
     </article>`;
   }).join('') || `<div class="empty">${feedback.length ? 'Nothing here with these filters.' : 'No feedback yet. When someone presses Feedback in the app and sends a message, it appears here.'}</div>`;
 }
+
+// Announcements
+const AKIND = { news: ['News', '📣'], greylight: ['Greylight', '✨'], update: ['Update', '⬆️'], tip: ['Tip', '💡'] };
+function annPreview() {
+  const [kl, ki] = AKIND[$('an-kind').value];
+  $('pv-i').textContent = ki; $('pv-k').textContent = `${kl} · now`;
+  $('pv-t').textContent = $('an-title').value.trim() || 'Your title';
+  $('pv-b').textContent = $('an-body').value.trim() || 'Your message';
+}
+['an-title', 'an-body', 'an-kind'].forEach(id => $(id).addEventListener('input', annPreview));
+function renderNews() {
+  $('annl').innerHTML = news.map(n => `<div class="it"><div><b>${esc((AKIND[n.kind] || AKIND.news)[1])} ${esc(n.title)}</b>${n.important ? ' <span>· pop-up</span>' : ''}<br><span>${fmtT(n.at)}</span></div><button class="b danger" data-nid="${esc(n.id)}">Delete</button></div>`).join('')
+    || '<div class="empty">No announcements sent yet.</div>';
+}
+$('annl').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-nid]'); if (!b) return;
+  if (!confirm('Delete this announcement? It disappears from everyone\'s inbox.')) return;
+  b.disabled = true;
+  try { await deleteNews(b.dataset.nid); news = news.filter(n => n.id !== b.dataset.nid); renderNews(); }
+  catch (x) { b.disabled = false; alert("Couldn't delete: " + (x.message || x)); }
+});
+$('annf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('an-title').value.trim(), body = $('an-body').value.trim(), link = $('an-link').value.trim(), kind = $('an-kind').value, important = $('an-imp').checked;
+  if (!title) { $('an-msg').textContent = 'Write a title first.'; return; }
+  if (link && !/^https:\/\//.test(link)) { $('an-msg').textContent = 'The link must start with https://'; return; }
+  if (!confirm(`Send "${title}" to every G-Rescue user?`)) return;
+  $('an-send').disabled = true; $('an-msg').textContent = 'Sending…';
+  try {
+    const n = await sendNews({ title, body, link, kind, important });
+    news = [n, ...news]; renderNews();
+    $('annf').reset(); annPreview();
+    $('an-msg').textContent = 'Sent. Users see it within 6 hours, or next time they open G-Rescue.';
+  } catch (x) { $('an-msg').textContent = "Couldn't send: " + (x.message || x); }
+  $('an-send').disabled = false;
+});
 $('in').disabled = false;
 </script>
 </body>
