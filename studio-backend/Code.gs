@@ -171,17 +171,16 @@ function quote_(b, me) {
   });
   let file = null; try { file = pdf_(o); } catch (err) { console.error('PDF failed', err); }
   const text = message_(o), sent = send_(o, text, file);
-  save_(o.row, sent.ok ? { Status: 'Quotation sent', 'Sent by': 'Bot' } : { 'Sent by': '' });
+  save_(o.row, sent.ok ? { Status: 'Quotation sent', 'Sent by': 'Bot' } : { 'Sent by': '', Status: o.Status === 'Quotation sent' ? 'New' : o.Status });
   mail_({ to: emails_()[o.Hired] || owner_(), name: 'Greylight website', subject: 'Quotation ' + o.Number + ' for ' + o.Client, body: (sent.ok ? 'The bot sent this on WhatsApp to ' : 'This is ready to send on WhatsApp to ') + o.WhatsApp + '.\n\n' + text, attachments: file ? [file] : [] });
-  return { ok: true, sent: sent.ok, reason: sent.reason || '', text: text };
+  return { ok: true, sent: sent.ok, pdf: !!sent.pdf, reason: sent.reason || '', text: text };
 }
 
 /* ---------- WhatsApp bot (YCloud, an official WhatsApp partner) ---------- */
 function bot_() { return !!props_().getProperty('YCLOUD_KEY'); }
 function send_(o, text, file) {
   if (!bot_()) return { ok: false, reason: 'off' };
-  // Free replies are only allowed within 24 hours of the client's own message, which they send when they book.
-  if (Date.now() - new Date(o.Received).getTime() > 23.5 * 36e5) return { ok: false, reason: 'late' };
+  // WhatsApp only allows free replies within 24 hours of the client's last message. It decides, and refuses with 131047 at no cost.
   const auth = { 'X-API-Key': props_().getProperty('YCLOUD_KEY') }, to = '+' + o.WhatsApp.replace(/\D/g, '');
   const post = function (body) { return check_(UrlFetchApp.fetch(YCLOUD + 'messages/sendDirectly', { method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true, payload: JSON.stringify(Object.assign({ from: NUMBER, to: to }, body)) })); };
   try {
@@ -189,15 +188,17 @@ function send_(o, text, file) {
     // WhatsApp can accept a message and refuse it a moment later, so look once more before calling it sent.
     Utilities.sleep(4000);
     let now = {}; try { now = check_(UrlFetchApp.fetch(YCLOUD + 'messages/' + encodeURIComponent(sent.id), { headers: auth, muteHttpExceptions: true })); } catch (err) { console.error('Status not read', err); }
-    if (now.status === 'failed') return { ok: false, reason: [String(now.errorCode), String((now.whatsappApiError || {}).code)].indexOf('131047') >= 0 ? 'late' : now.errorMessage || 'WhatsApp refused the message' };
+    if (now.status === 'failed') return { ok: false, reason: closed_(now) ? 'late' : now.errorMessage || 'WhatsApp refused the message' };
+    let pdf = false;
     if (file) try {
       const m = check_(UrlFetchApp.fetch(YCLOUD + 'media/' + encodeURIComponent(NUMBER) + '/upload', { method: 'post', headers: auth, muteHttpExceptions: true, payload: { file: file } }));
-      post({ type: 'document', document: { id: m.id, filename: file.getName() } });
+      post({ type: 'document', document: { id: m.id, filename: file.getName() } }); pdf = true;
     } catch (err) { console.error('PDF not sent', err); }
-    return { ok: true };
-  } catch (err) { console.error(err); return { ok: false, reason: err.shown ? err.message : 'WhatsApp did not answer' }; }
+    return { ok: true, pdf: pdf };
+  } catch (err) { console.error(err); return { ok: false, reason: closed_(err.info) ? 'late' : err.shown ? err.message : 'WhatsApp did not answer' }; }
 }
+function closed_(e) { return /\b131047\b/.test(JSON.stringify(e || {})); }
 function check_(r) {
   const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() < 300) return j;
-  fail_((j.error || {}).message || 'WhatsApp refused the message');
+  const e = new Error((j.error || {}).message || 'WhatsApp refused the message'); e.shown = true; e.info = j.error; throw e;
 }
