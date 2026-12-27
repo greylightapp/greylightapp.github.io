@@ -51,9 +51,23 @@ jobs:
           Copy-Item "$($td.FullName)\*.exe","$($td.FullName)\*.dll" $dest
           # PhotoRec is a Cygwin program: without its "terminfo" folder every deep scan stops at once
           # ("The terminfo file '63\cygwin' is missing"). Ship it, and stop the build if it's not there.
+          Get-ChildItem tmp-testdisk -Recurse -Depth 1 | ForEach-Object { $_.FullName } | Out-Host
           $ti = Get-ChildItem tmp-testdisk -Recurse -Directory -Filter terminfo | Select-Object -First 1
-          if (-not $ti) { Get-ChildItem tmp-testdisk -Recurse | Select-Object FullName; throw "::error::terminfo folder not found in the TestDisk zip" }
-          Copy-Item $ti.FullName "$dest\terminfo" -Recurse
+          if ($ti) {
+            Copy-Item $ti.FullName "$dest\terminfo" -Recurse
+          } else {
+            # The official 7.2 win64 zip ships without it. Git for Windows (MSYS2, built on Cygwin) carries
+            # the same compiled ncurses terminal descriptions; PhotoRec needs only these few.
+            "TestDisk zip has no terminfo folder; taking the terminal descriptions from Git for Windows" | Out-Host
+            $src = "C:\Program Files\Git\usr\share\terminfo"
+            if (-not (Test-Path "$src\63\cygwin")) { throw "::error::no terminfo source found (neither in the TestDisk zip nor in Git for Windows)" }
+            foreach ($t in "63\cygwin", "78\xterm", "78\xterm-256color", "64\dumb", "76\vt100") {
+              if (Test-Path "$src\$t") {
+                New-Item -ItemType Directory -Force (Split-Path "$dest\terminfo\$t") | Out-Null
+                Copy-Item "$src\$t" "$dest\terminfo\$t"
+              }
+            }
+          }
           if (-not (Test-Path "$dest\terminfo\63\cygwin")) { Get-ChildItem "$dest\terminfo" -Recurse | Select-Object FullName; throw "::error::terminfo\63\cygwin is missing" }
           "terminfo packed: $((Get-ChildItem "$dest\terminfo" -Recurse -File).Count) files"
           # The Sleuth Kit for Windows (quick scan); the app still works with the deep scan if this is missing.
