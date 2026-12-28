@@ -315,6 +315,12 @@ function renderScan(st: ScanState): void {
   } else if (st.code === "card_gone") {
     title = "The card was disconnected";
     sub = "Plug it back in, wait a few seconds, then pick it again. Nothing on it was changed.";
+  } else if (st.code === "no_card" && !st.total) {
+    title = "No card in this slot";
+    sub = "Your computer can see the card reader, but not a card in the slot you picked. Push the card in all the way, wait a few seconds, then go back and pick it again. Readers with several slots show each slot separately: choose the one your card is in. Still nothing? Try another USB port or card reader.";
+  } else if (st.code === "unreadable" && !st.total) {
+    title = "The card couldn't be read";
+    sub = `Take the card out, put it back in, wait a few seconds and try again. If it keeps happening, try another USB port or card reader, and press Feedback to tell us. <span class="muted">(${esc(st.error || "")})</span>`;
   } else if (failed && st.total && !fast) {
     // The quick scan worked; only the deep scan had a problem. The files are real: lead with them.
     title = `Found ${st.total.toLocaleString()} file${st.total === 1 ? "" : "s"}`;
@@ -333,7 +339,7 @@ function renderScan(st: ScanState): void {
   }
   const counts = GROUP_LABEL.filter(([g]) => st.counts[g] > 0)
     .map(([g, label]) => `<li><span class="n">${st.counts[g].toLocaleString()}</span><span class="l">${label}</span></li>`).join("");
-  const empty = st.done && !failed && !st.stopped && !st.total && st.code !== "card_gone";
+  const empty = st.done && !failed && !st.stopped && !st.total && st.code !== "card_gone" && st.code !== "no_card";
   const why = empty
     ? `<div class="why"><h2 class="sub">Why nothing came back</h2><ul>
         <li>New photos or videos recorded after the loss can cover the old ones.</li>

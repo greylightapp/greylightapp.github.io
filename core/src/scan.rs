@@ -110,6 +110,8 @@ pub enum ScanError {
     NoAccess(String),
     #[error("the card isn't connected any more ({0})")]
     Gone(String),
+    #[error("there's no card in this reader slot ({0})")]
+    NoCard(String),
     #[error("the card couldn't be read ({0})")]
     Unreadable(String),
     #[error("could not prepare the working folder: {0}")]
@@ -126,10 +128,18 @@ impl ScanError {
         match self {
             ScanError::NoAccess(_) => Some("no_access"),
             ScanError::Gone(_) => Some("card_gone"),
+            ScanError::NoCard(_) => Some("no_card"),
             ScanError::Unreadable(_) => Some("unreadable"),
             _ => None,
         }
     }
+}
+
+/// Windows errors that mean the reader is there but holds no card:
+/// 21 "The device is not ready", 1110 "The media in the drive may have changed",
+/// 1112 "There is no media in the drive", 1167 "The device is not connected".
+pub fn is_no_card_windows(os: Option<i32>) -> bool {
+    matches!(os, Some(21) | Some(1110) | Some(1112) | Some(1167))
 }
 
 /// Checks the card can really be read before the engines start, so a
@@ -138,7 +148,11 @@ pub fn check_readable(source: &str) -> Result<(), ScanError> {
     use std::io::Read;
     let explain = |e: std::io::Error| -> ScanError {
         let text = e.to_string();
-        match (e.kind(), e.raw_os_error()) {
+        let os = e.raw_os_error();
+        if cfg!(windows) && is_no_card_windows(os) {
+            return ScanError::NoCard(text);
+        }
+        match (e.kind(), os) {
             (std::io::ErrorKind::PermissionDenied, _) | (_, Some(1)) | (_, Some(13)) => ScanError::NoAccess(text),
             (std::io::ErrorKind::NotFound, _) | (_, Some(6)) => ScanError::Gone(text),
             _ => ScanError::Unreadable(text),
@@ -663,6 +677,8 @@ mod tests {
     fn missing_card_is_reported_not_scanned() {
         let e = check_readable("/definitely/not/a/card").unwrap_err();
         assert_eq!(e.code(), Some("card_gone"));
+        assert!(is_no_card_windows(Some(21)) && is_no_card_windows(Some(1112)) && !is_no_card_windows(Some(5)) && !is_no_card_windows(None));
+        assert_eq!(ScanError::NoCard("x".into()).code(), Some("no_card"));
     }
 
     #[test]

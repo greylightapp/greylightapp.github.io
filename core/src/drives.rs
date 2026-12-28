@@ -477,6 +477,10 @@ ConvertTo-Json -InputObject @($d) -Depth 4 -Compress"#;
             let number = d["Number"].as_u64().unwrap_or(0);
             let name = d["FriendlyName"].as_str().unwrap_or("Disk").trim().to_string();
             let size = d["Size"].as_u64().unwrap_or(0);
+            // An empty card reader slot shows up as a 0-byte disk ("No Media"): nothing to scan.
+            if size == 0 {
+                continue;
+            }
             let bus = d["BusType"].as_str().map(String::from).filter(|x| !x.is_empty());
             let is_system = d["IsBoot"].as_bool().unwrap_or(false) || d["IsSystem"].as_bool().unwrap_or(false);
             let vols = d["Volumes"].as_array().cloned().unwrap_or_default();
@@ -539,8 +543,11 @@ mod tests {
     #[test]
     fn parses_windows_powershell() {
         let json = r#"[{"Number":0,"FriendlyName":"NVMe Samsung SSD 980","Size":1000204886016,"BusType":"NVMe","IsBoot":true,"IsSystem":true,"Volumes":[{"Label":"Windows","FileSystem":"NTFS","Letter":"C","Size":999000000000}]},
+                       {"Number":1,"FriendlyName":"Generic- Compact Flash","Size":0,"BusType":"USB","IsBoot":false,"IsSystem":false,"Volumes":[]},
                        {"Number":2,"FriendlyName":"Generic STORAGE DEVICE","Size":63864569856,"BusType":"SD","IsBoot":false,"IsSystem":false,"Volumes":[{"Label":"NIKON Z 6","FileSystem":"exFAT","Letter":"E","Size":63863521280}]}]"#;
         let d = windows::parse(json).unwrap();
+        // The empty Compact Flash slot is left out.
+        assert_eq!(d.len(), 2);
         assert_eq!(d[0].kind, DriveKind::InternalDrive);
         assert_eq!(d[1].kind, DriveKind::SdCard);
         assert_eq!(d[1].device_path, r"\\.\PhysicalDrive2");
