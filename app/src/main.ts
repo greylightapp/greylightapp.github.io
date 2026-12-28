@@ -318,6 +318,11 @@ function renderScan(st: ScanState): void {
   } else if (st.code === "no_card" && !st.total) {
     title = "No card in this slot";
     sub = "Your computer can see the card reader, but not a card in the slot you picked. Push the card in all the way, wait a few seconds, then go back and pick it again. Readers with several slots show each slot separately: choose the one your card is in. Still nothing? Try another USB port or card reader.";
+  } else if (st.code === "engine_blocked") {
+    title = st.total ? `Found ${st.total.toLocaleString()} files, but the deep scan was blocked` : "Part of G-Rescue was blocked";
+    sub = isMac
+      ? "Part of G-Rescue that searches the card couldn't start. Download G-Rescue again from g-rescue.web.app, drag it into Applications and choose Replace."
+      : "Windows Security or your antivirus may have blocked or removed the part of G-Rescue that searches the card. Open Windows Security › Virus & threat protection › Protection history, choose Allow or Restore for G-Rescue, then scan again. If that's not there, download G-Rescue again from g-rescue.web.app and install it over this one.";
   } else if (st.code === "unreadable" && !st.total) {
     title = "The card couldn't be read";
     sub = `Take the card out, put it back in, wait a few seconds and try again. If it keeps happening, try another USB port or card reader, and press Feedback to tell us. <span class="muted">(${esc(st.error || "")})</span>`;

@@ -68,6 +68,17 @@ td.main { color: var(--text); }
 .fail b { font: 700 22px var(--head); color: #f0b46a; text-align: center; }
 .fail .r { color: var(--text); font-size: 13.5px; word-break: break-word; }
 .fail .o { color: var(--text3); font-size: 12px; white-space: nowrap; }
+.fail .o { text-align: right; line-height: 1.5; }
+.fail .fv { display: block; margin-top: 4px; color: var(--text3); font-size: 12px; }
+.fail .fv i { font-style: normal; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+.fail .fv i.fixed { color: #7fd6a0; background: rgba(127, 214, 160, .1); }
+.fail .fv i.open { color: #f0b46a; background: rgba(240, 180, 106, .12); }
+.fail.is-fixed b { color: #7fd6a0; }
+.fsum { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.fsum .pill { font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); }
+.fsum .pill.ok { color: #7fd6a0; }
+.fsum .pill.warn { color: #f0b46a; }
+.oldsum { color: var(--text2, var(--text)); font-size: 13.5px; margin: 0 0 12px; }
 input.q { background: var(--ink); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 10px; width: 220px; }
 .empty { color: var(--text3); padding: 24px 0; text-align: center; }
 .gate { min-height: calc(100vh - 62px); display: grid; place-items: center; text-align: center; }
@@ -192,8 +203,16 @@ select.q { width: auto; }
     </div>
 
     <div class="row">
-      <div class="card"><h2><span>Why scans fail <small>from the reason the app sends with each failed scan (2.2.1 and newer) · in the chosen period</small></span></h2>
+      <div class="card"><h2><span>Why scans fail <small>grouped by cause · one person pressing scan again counts as several tries · in the chosen period</small></span></h2>
+        <div class="fsum" id="fsum"></div>
         <div class="fails" id="fails"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="card"><h2><span>People on an old version <small>they keep old bugs until they update · newest activity first</small></span><span class="tools"><button class="b" id="copy-old">Copy emails of people who must download again</button></span></h2>
+        <p class="oldsum" id="old-sum"></p>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Version</th><th>How they update</th><th>Had a failed scan</th><th>Last opened</th></tr></thead><tbody id="old"></tbody></table></div>
       </div>
     </div>
 
@@ -272,8 +291,10 @@ function render() {
   const recs = ev.filter(e => e.type === 'recovered');
   $('k-users').textContent = fmtN(users.length); $('k-users-s').textContent = `${fmtN(newUsers)} signed in, ${label}`;
   $('k-active').textContent = fmtN(active.size); $('k-active-s').textContent = `people who used it, ${label}`;
+  renderOld();
   $('k-scans').textContent = fmtN(scans.length); const failed = ev.filter(e => e.type === 'scan_failed').length;
-  $('k-scans-s').textContent = `${fmtN(scans.reduce((a, e) => a + num(e.files), 0))} files found` + (failed ? ` · ${fmtN(failed)} failed` : '');
+  const failedPeople = new Set(ev.filter(e => e.type === 'scan_failed').map(e => e.uid)).size;
+  $('k-scans-s').textContent = `${fmtN(scans.reduce((a, e) => a + num(e.files), 0))} files found` + (failed ? ` · ${fmtN(failed)} failed tries by ${fmtN(failedPeople)} ${failedPeople === 1 ? 'person' : 'people'}` : '');
   $('k-files').textContent = fmtN(recs.reduce((a, e) => a + num(e.files), 0)); $('k-files-s').textContent = `in ${fmtN(recs.length)} recoveries, ${label}`;
   $('k-bytes').textContent = fmtB(recs.reduce((a, e) => a + num(e.bytes), 0)); $('k-bytes-s').textContent = `${fmtB(users.reduce((a, u) => a + num(u.usedBytes), 0))} by everyone, all time`;
 
@@ -322,19 +343,46 @@ function downloadCsv() {
   a.click(); URL.revokeObjectURL(a.href);
 }
 
-// Why scans fail: group failed scans by their reason (numbers and paths blurred so the same cause groups together)
+// Why scans fail: group failed scans by cause, and say whether a later version already fixes it.
+function verParts(v) { return String(v || '').split('.').map(n => parseInt(n, 10) || 0); }
+function verLess(a, b) { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
+// Causes a published version fixes: [test, label, fixed in]
+const FIXED = [
+  [e => !e.why && (OS[e.appOs] || e.appOs) === 'Windows' && verLess(e.appVersion, '2.2.1'), 'Windows deep scan stopped with an error (old app sent no reason)', '2.2.1'],
+  [e => /os error 21\b|no_card|no card in this reader slot/i.test(e.why || ''), 'Empty card reader slot or loose card ("device not ready")', '2.3.2'],
+  [e => /terminfo|missing some of its files/i.test(e.why || ''), 'Deep scan engine files missing on Windows', '2.2.1'],
+];
+function failCause(e) {
+  for (const [test, label, fix] of FIXED) if (test(e)) return { key: 'fixed:' + label, label, fix: verLess(e.appVersion, fix) ? fix : '' };
+  if (!e.why) return { key: 'none', label: 'No reason recorded (sent by app 2.2.0 and older)', fix: '' };
+  const key = String(e.why).replace(/\d+(\.\d+)?/g, '#').slice(0, 120);
+  return { key, label: e.why, fix: '' };
+}
 function renderFails(ev) {
   const failed = ev.filter(e => e.type === 'scan_failed');
   const groups = new Map();
   for (const e of failed) {
-    const key = e.why ? String(e.why).replace(/\d+(\.\d+)?/g, '#').slice(0, 120) : '';
-    const g = groups.get(key) || { why: e.why || '', n: 0, os: {}, people: new Set() };
-    g.n++; g.os[OS[e.appOs] || e.appOs || '?'] = (g.os[OS[e.appOs] || e.appOs || '?'] || 0) + 1; g.people.add(e.uid);
-    groups.set(key, g);
+    const c = failCause(e);
+    const g = groups.get(c.key) || { ...c, n: 0, os: {}, people: new Set(), vers: new Set() };
+    g.n++; const os = OS[e.appOs] || e.appOs || '?'; g.os[os] = (g.os[os] || 0) + 1; g.people.add(e.uid); if (e.appVersion) g.vers.add(e.appVersion);
+    groups.set(c.key, g);
   }
-  const rows = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 12);
-  $('fails').innerHTML = rows.map(g => `<div class="fail"><b>${g.n}</b><span class="r">${g.why ? esc(g.why) : '<span style="color:var(--text3)">No reason recorded (sent by app 2.2.0 and older)</span>'}</span><span class="o">${Object.entries(g.os).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')} · ${g.people.size} ${g.people.size === 1 ? 'person' : 'people'}</span></div>`).join('')
+  const rows = [...groups.values()].sort((a, b) => (!!a.fix - !!b.fix) || b.n - a.n).slice(0, 14);
+  const open = rows.filter(g => !g.fix).reduce((a, g) => a + g.n, 0), fixed = rows.filter(g => g.fix).reduce((a, g) => a + g.n, 0);
+  $('fsum').innerHTML = failed.length ? `<span class="pill ok">${fmtN(fixed)} already fixed in a newer version</span><span class="pill ${open ? 'warn' : 'ok'}">${fmtN(open)} to look at</span>` : '';
+  $('fails').innerHTML = rows.map(g => `<div class="fail ${g.fix ? 'is-fixed' : ''}"><b>${g.n}</b><span class="r">${esc(g.label)}<span class="fv">${g.fix ? `<i class="fixed">Fixed in ${esc(g.fix)}</i>` : '<i class="open">Needs a look</i>'} · on version ${[...g.vers].sort((a, b) => verLess(a, b) ? -1 : 1).map(esc).join(', ') || '?'}</span></span><span class="o">${g.n} ${g.n === 1 ? 'try' : 'tries'} · ${g.people.size} ${g.people.size === 1 ? 'person' : 'people'}<br>${Object.entries(g.os).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</span></div>`).join('')
     || '<div class="empty">No failed scans in this period.</div>';
+}
+
+// People on an old version: who to remind, and whether the app can update itself (2.3.0 and newer)
+function renderOld() {
+  const latest = [...users.map(u => u.appVersion), ...events.map(e => e.appVersion)].filter(Boolean).reduce((m, v) => verLess(m, v) ? v : m, '0');
+  const old = users.filter(u => u.appVersion && verLess(u.appVersion, latest)).sort((a, b) => num(b.lastOpenedAt) - num(a.lastOpenedAt));
+  const failedBy = new Set(events.filter(e => e.type === 'scan_failed').map(e => e.uid));
+  const manual = old.filter(u => verLess(u.appVersion, '2.3.0'));
+  $('old-sum').innerHTML = `Latest is <b>${esc(latest)}</b>. <b>${old.length}</b> of ${users.length} people are on an older version: ${old.length - manual.length} will get the one-click update pop-up, ${manual.length} have an app too old for that and must download it again from the website.`;
+  $('old').innerHTML = old.map(u => `<tr><td class="main">${esc(u.name || '–')}</td><td>${esc(u.email || '–')}</td><td>${esc(OS[u.appOs] || u.appOs || '–')} ${esc(u.appVersion)}</td><td>${verLess(u.appVersion, '2.3.0') ? '<span class="ev scan_failed">Must download again</span>' : '<span class="ev scan_done">Gets one-click update</span>'}</td><td>${failedBy.has(u.uid || u.id) ? 'Yes' : '–'}</td><td>${fmtT(u.lastOpenedAt)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Everyone is on the latest version.</td></tr>';
+  $('copy-old').onclick = async () => { const list = manual.map(u => u.email).filter(Boolean).join(', '); try { await navigator.clipboard.writeText(list); $('copy-old').textContent = `Copied ${manual.length}`; } catch { prompt('Emails', list); } setTimeout(() => $('copy-old').textContent = 'Copy emails of people who must download again', 2000); };
 }
 
 // User reports

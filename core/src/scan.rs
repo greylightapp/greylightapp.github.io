@@ -130,6 +130,9 @@ impl ScanError {
             ScanError::Gone(_) => Some("card_gone"),
             ScanError::NoCard(_) => Some("no_card"),
             ScanError::Unreadable(_) => Some("unreadable"),
+            // The engine program couldn't be started: usually an antivirus
+            // blocked or removed it, or the install is incomplete.
+            ScanError::Start(..) => Some("engine_blocked"),
             _ => None,
         }
     }
@@ -679,6 +682,8 @@ mod tests {
         assert_eq!(e.code(), Some("card_gone"));
         assert!(is_no_card_windows(Some(21)) && is_no_card_windows(Some(1112)) && !is_no_card_windows(Some(5)) && !is_no_card_windows(None));
         assert_eq!(ScanError::NoCard("x".into()).code(), Some("no_card"));
+        let blocked = ScanError::Start("PhotoRec", std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(blocked.code(), Some("engine_blocked"));
     }
 
     #[test]

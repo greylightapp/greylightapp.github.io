@@ -20,7 +20,7 @@ export type ScanEvent =
   | { type: "done"; files_found: number; elapsed_secs: number; stopped: boolean }
   | { type: "error"; message: string; code?: ErrorCode };
 
-export type ErrorCode = "no_access" | "card_gone" | "no_card" | "unreadable" | "engine_failed" | "not_started";
+export type ErrorCode = "no_access" | "card_gone" | "no_card" | "unreadable" | "engine_blocked" | "engine_failed" | "not_started";
 
 export async function startScan(drive: Drive, groups: Group[], onEvent: (e: ScanEvent) => void): Promise<string> {
   if (!inApp) { demoGroups = groups; return demoScan(onEvent); }
