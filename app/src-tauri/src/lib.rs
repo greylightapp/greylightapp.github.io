@@ -61,8 +61,22 @@ fn recovery_root(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// A fresh working folder for found files: a hidden ".scans" folder inside
 /// G-Rescue Recovery. Files the user keeps move out of it, the rest are deleted.
+/// Where scans keep their working files until the user chooses what to keep.
+/// On a Mac this is G-Rescue's own Application Support folder, not Downloads:
+/// macOS protects Downloads, and the scan helper (which runs with administrator
+/// rights after the password prompt) may not be let in there, so it stopped
+/// before it could start. Elsewhere it stays inside G-Rescue Recovery.
+fn scans_root(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    {
+        return app.path().app_local_data_dir().map(|d| d.join("scans")).map_err(|e| e.to_string());
+    }
+    #[allow(unreachable_code)]
+    Ok(recovery_root(app)?.join(".scans"))
+}
+
 fn new_work_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let scans = recovery_root(app)?.join(".scans");
+    let scans = scans_root(app)?;
     let _ = std::fs::create_dir_all(&scans);
     #[cfg(target_os = "windows")]
     {
@@ -72,6 +86,26 @@ fn new_work_dir(app: &AppHandle) -> Result<PathBuf, String> {
     }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     Ok(scans.join(format!("scan-{stamp}")))
+}
+
+/// The scan helper's own notes, next to job.json (Mac).
+const RUNNER_LOG: &str = "runner.log";
+
+/// Why the helper never started, from its log: the last thing it said.
+fn runner_reason(dir: &Path) -> Option<String> {
+    let log = std::fs::read_to_string(dir.join(RUNNER_LOG)).ok()?;
+    let lines: Vec<&str> = log.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let exit = lines.iter().rev().find_map(|l| l.strip_prefix("runner-exit ")).map(str::to_string);
+    let said = lines.iter().rev().find(|l| !l.starts_with("runner-exit ")).map(|l| l.to_string());
+    Some(match (said, exit) {
+        (Some(s), Some(e)) => format!("{s} (exit {e})"),
+        (Some(s), None) => s,
+        (None, Some(e)) => format!("the helper stopped at once (exit {e})"),
+        (None, None) => return None,
+    })
 }
 
 /// Starts the runner with administrator rights. The system shows its own
@@ -84,10 +118,27 @@ fn start_runner(job_path: &Path) -> Result<(), String> {
         fn applescript_str(s: &str) -> String {
             format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
         }
+        fn sh(s: &str) -> String {
+            format!("'{}'", s.replace('\'', "'\\''"))
+        }
+        // A copy downloaded with a browser keeps macOS's "downloaded from the
+        // internet" mark on every file inside it. The user already chose to
+        // open G-Rescue, so the mark is cleared here (with the rights they just
+        // gave) so macOS doesn't block the helper and the search engines.
+        // What the helper says, and how it ended, goes to runner.log, so a
+        // helper that can't start is reported with its reason.
+        let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf);
+        let log = job_path.with_file_name(RUNNER_LOG);
+        let clear = bundle.map(|b| format!("/usr/bin/xattr -dr com.apple.quarantine {} >/dev/null 2>&1; ", sh(&b.to_string_lossy()))).unwrap_or_default();
+        let shell = format!(
+            "{clear}( {exe} --engine-runner {job}; echo \"runner-exit $?\" ) >>{log} 2>&1 </dev/null &",
+            exe = sh(&exe.to_string_lossy()),
+            job = sh(&job_path.to_string_lossy()),
+            log = sh(&log.to_string_lossy()),
+        );
         let script = format!(
-            "do shell script (quoted form of {exe}) & \" --engine-runner \" & (quoted form of {job}) & \" >/dev/null 2>&1 &\" with administrator privileges with prompt \"G-Rescue needs your permission to read the card. It only reads it and never changes it.\"",
-            exe = applescript_str(&exe.to_string_lossy()),
-            job = applescript_str(&job_path.to_string_lossy()),
+            "do shell script {} with administrator privileges with prompt \"G-Rescue needs your permission to read the card. It only reads it and never changes it.\"",
+            applescript_str(&shell)
         );
         let out = Command::new("osascript").args(["-e", &script]).output().map_err(|e| e.to_string())?;
         if !out.status.success() {
@@ -228,9 +279,12 @@ async fn start_scan(app: AppHandle, drive: Drive, groups: Option<Vec<FileGroup>>
             let events = tail.poll();
             if events.is_empty() {
                 quiet += 1;
-                // No sign of the runner for 30 s at the start: it never began.
-                if quiet == 100 && !dir.join(grescue_core::runner::EVENTS_FILE).exists() {
-                    let _ = on_event.send(ScanEvent::error("The scan didn't start. Please try again.", Some("not_started")));
+                let started = dir.join(grescue_core::runner::EVENTS_FILE).exists();
+                // The helper ended before it wrote anything, or there's no sign of it after 30 s: it never began.
+                let ended = !started && quiet % 5 == 0 && std::fs::read_to_string(dir.join(RUNNER_LOG)).is_ok_and(|l| l.contains("runner-exit "));
+                if !started && (ended || quiet == 100) {
+                    let why = runner_reason(&dir).map(|r| format!(" ({r})")).unwrap_or_default();
+                    let _ = on_event.send(ScanEvent::error(&format!("The scan didn't start. Please try again.{why}"), Some("not_started")));
                     let _ = on_event.send(ScanEvent::Done { files_found: 0, elapsed_secs: 0, stopped: false });
                     break;
                 }
@@ -320,11 +374,13 @@ async fn recover_files(app: AppHandle, files: Vec<FoundFile>, destination: Strin
 /// G-Rescue's own recovery folder are read.
 #[tauri::command]
 async fn thumbnail(app: AppHandle, path: String, size: Option<u32>) -> Option<String> {
-    let root = recovery_root(&app).ok()?;
     let file = PathBuf::from(&path);
     let real = std::fs::canonicalize(&file).ok()?;
-    let real_root = std::fs::canonicalize(&root).unwrap_or(root);
-    if !real.starts_with(&real_root) {
+    let allowed = [recovery_root(&app).ok(), scans_root(&app).ok()]
+        .into_iter()
+        .flatten()
+        .any(|root| real.starts_with(std::fs::canonicalize(&root).unwrap_or(root)));
+    if !allowed {
         return None;
     }
     let max = size.unwrap_or(360).clamp(64, 1024);

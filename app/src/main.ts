@@ -323,6 +323,11 @@ function renderScan(st: ScanState): void {
     sub = isMac
       ? "Part of G-Rescue that searches the card couldn't start. Download G-Rescue again from g-rescue.web.app, drag it into Applications and choose Replace."
       : "Windows Security or your antivirus may have blocked or removed the part of G-Rescue that searches the card. Open Windows Security › Virus & threat protection › Protection history, choose Allow or Restore for G-Rescue, then scan again. If that's not there, download G-Rescue again from g-rescue.web.app and install it over this one.";
+  } else if (st.code === "not_started") {
+    title = "The scan couldn't start";
+    sub = isMac
+      ? `The part of G-Rescue that reads the card didn't start. Quit G-Rescue (⌘Q), open System Settings › Privacy & Security › Full Disk Access, switch G-Rescue off and on again, then open G-Rescue and try again. If it still happens, press Feedback so we can help. <span class="muted">(${esc(st.error || "")})</span>`
+      : `Close G-Rescue, open it again and try once more. If it still happens, press Feedback so we can help. <span class="muted">(${esc(st.error || "")})</span>`;
   } else if (st.code === "unreadable" && !st.total) {
     title = "The card couldn't be read";
     sub = `Take the card out, put it back in, wait a few seconds and try again. If it keeps happening, try another USB port or card reader, and press Feedback to tell us. <span class="muted">(${esc(st.error || "")})</span>`;

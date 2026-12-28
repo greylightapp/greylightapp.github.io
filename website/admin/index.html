@@ -375,8 +375,10 @@ function renderFails(ev) {
 }
 
 // People on an old version: who to remind, and whether the app can update itself (2.3.0 and newer)
+let published = '';
+fetch('./version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => { if (v && v.latest) { published = v.latest; if (users.length) renderOld(); } }).catch(() => {});
 function renderOld() {
-  const latest = [...users.map(u => u.appVersion), ...events.map(e => e.appVersion)].filter(Boolean).reduce((m, v) => verLess(m, v) ? v : m, '0');
+  const latest = [published, ...users.map(u => u.appVersion), ...events.map(e => e.appVersion)].filter(Boolean).reduce((m, v) => verLess(m, v) ? v : m, '0');
   const old = users.filter(u => u.appVersion && verLess(u.appVersion, latest)).sort((a, b) => num(b.lastOpenedAt) - num(a.lastOpenedAt));
   const failedBy = new Set(events.filter(e => e.type === 'scan_failed').map(e => e.uid));
   const manual = old.filter(u => verLess(u.appVersion, '2.3.0'));

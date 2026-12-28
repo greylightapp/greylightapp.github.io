@@ -62,16 +62,39 @@ pub fn request_stop(work_dir: &Path) -> std::io::Result<()> {
     fs::write(work_dir.join(STOP_FILE), b"stop")
 }
 
+/// An io error in plain words, without any path in it.
+fn io_reason(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(1) => "macOS didn't allow it (Operation not permitted)".into(),
+        Some(13) => "permission denied".into(),
+        _ => e.kind().to_string(),
+    }
+}
+
 /// Entry point of `--engine-runner <job.json>`. Returns the process exit code.
 pub fn run_job_file(job_path: &Path) -> i32 {
-    let job: ScanJob = match fs::read(job_path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
-        Some(j) => j,
-        None => return 2,
+    // What goes wrong here is printed for the app to report: nothing else can be told yet.
+    let bytes = match fs::read(job_path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("the scan helper couldn't open its instructions: {}", io_reason(&e));
+            return 2;
+        }
+    };
+    let job: ScanJob = match serde_json::from_slice(&bytes) {
+        Ok(j) => j,
+        Err(_) => {
+            eprintln!("the scan helper couldn't understand its instructions");
+            return 2;
+        }
     };
     let events_path = job.work_dir.join(EVENTS_FILE);
     let mut out = match OpenOptions::new().create(true).append(true).open(&events_path) {
         Ok(f) => f,
-        Err(_) => return 3,
+        Err(e) => {
+            eprintln!("the scan helper couldn't write to the scan folder: {}", io_reason(&e));
+            return 3;
+        }
     };
     let mut write = |e: &ScanEvent| {
         if let Ok(line) = serde_json::to_string(e) {

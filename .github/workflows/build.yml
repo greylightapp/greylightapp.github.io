@@ -116,6 +116,19 @@ jobs:
           xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Chrome;" "$RUNNER_TEMP/q.app"
           out=$(spctl -a -vv -t exec "$RUNNER_TEMP/q.app" 2>&1 || true); echo "$out"
           if echo "$out" | grep -qiE "invalid|damaged|not signed at all|a sealed resource is missing"; then echo "::error::macOS would call the downloaded app damaged"; exit 1; fi
+      - name: Check a downloaded copy can start its scan helper (Mac)
+        if: runner.os == 'macOS' && matrix.engine_arch != 'arm64'
+        run: |
+          # A downloaded copy: can its scan helper start the way G-Rescue starts it (as administrator)?
+          # The helper must reach its own code (exit 2 with a reason for a missing job), never be killed by macOS.
+          job="$RUNNER_TEMP/none/job.json"
+          set +e
+          sudo "$RUNNER_TEMP/q.app/Contents/MacOS/g-rescue" --engine-runner "$job"; echo "downloaded copy, helper exit: $?"
+          sudo sh -c "/usr/bin/xattr -dr com.apple.quarantine '$RUNNER_TEMP/q.app' >/dev/null 2>&1; ( '$RUNNER_TEMP/q.app/Contents/MacOS/g-rescue' --engine-runner '$job'; echo \"runner-exit \$?\" ) >>'$RUNNER_TEMP/runner.log' 2>&1 </dev/null"
+          set -e
+          cat "$RUNNER_TEMP/runner.log"
+          grep -q "runner-exit 2" "$RUNNER_TEMP/runner.log" || { echo "::error::the scan helper of a downloaded copy didn't start"; exit 1; }
+          grep -q "couldn't open its instructions" "$RUNNER_TEMP/runner.log" || { echo "::error::the scan helper didn't say why it stopped"; exit 1; }
       - name: Test the built app recovers files (Mac)
         if: runner.os == 'macOS' && matrix.engine_arch != 'arm64'
         run: |

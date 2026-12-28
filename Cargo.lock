@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "g-rescue"
-version = "2.3.3"
+version = "2.3.4"
 dependencies = [
  "base64 0.22.1",
  "grescue-core",
@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "grescue-core"
-version = "2.3.3"
+version = "2.3.4"
 dependencies = [
  "image",
  "plist",
