@@ -6,7 +6,12 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
-const VERSION_URL: &str = "https://g-rescue.web.app/version.json";
+/// Where to learn the newest version: the file published with the installers
+/// (there the moment a version is out), then the website as a fallback.
+const VERSION_URLS: [&str; 2] = [
+    "https://raw.githubusercontent.com/greylightapp/greylightapp.github.io/g-rescue-downloads/version.json",
+    "https://g-rescue.web.app/version.json",
+];
 
 #[derive(Deserialize)]
 struct Published {
@@ -44,7 +49,9 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 pub async fn check_update(app: AppHandle) -> Option<Update> {
     let current = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        let p: Published = ureq::get(VERSION_URL).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok()?;
+        let p: Published = VERSION_URLS
+            .iter()
+            .find_map(|u| ureq::get(u).timeout(std::time::Duration::from_secs(8)).call().ok()?.into_json().ok())?;
         if !is_newer(&p.latest, &current) {
             return None;
         }

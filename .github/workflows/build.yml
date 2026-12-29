@@ -168,6 +168,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: release-notes.txt
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           pattern: g-rescue-*
@@ -180,6 +185,22 @@ jobs:
           test "$(ls out | wc -l)" -ge 4
           cd out
           echo "G-Rescue installers, built and tested by commit ${GITHUB_SHA}." > README.md
+          # The version file every G-Rescue (and the website) reads, so a new version shows
+          # in people's apps as soon as it's published, with no website step.
+          NOTES_FILE=../src/release-notes.txt python3 - <<'PY2'
+          import json, os, re
+          files = os.listdir('.')
+          vers = sorted({m.group(1) for f in files for m in [re.match(r'G-Rescue_([0-9.]+)_', f)] if m}, key=lambda v: [int(x) for x in v.split('.')])
+          assert vers, 'no versioned installers'
+          notes = open(os.environ['NOTES_FILE'], encoding='utf-8').read().strip() if os.path.exists(os.environ['NOTES_FILE']) else ''
+          json.dump({'latest': vers[-1], 'notes': notes[:600], 'url': 'https://g-rescue.web.app/#download'}, open('version.json', 'w'), ensure_ascii=False)
+          print('version.json:', open('version.json').read())
+          PY2
+          # Fixed names the website's download buttons point to, so they never go stale.
+          cp G-Rescue_*_aarch64.dmg G-Rescue_mac-apple.dmg
+          cp G-Rescue_*_x64.dmg G-Rescue_mac-intel.dmg
+          cp G-Rescue_*_x64-setup.exe G-Rescue_windows-setup.exe
+          cp G-Rescue_*_arm64-setup.exe G-Rescue_windows-arm-setup.exe
           sha256sum *.dmg *.exe > SHA256SUMS.txt
           git init -q -b g-rescue-downloads
           git -c user.name="G-Rescue build" -c user.email="greylightcompany53@gmail.com" add -A

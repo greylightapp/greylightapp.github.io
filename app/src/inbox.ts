@@ -8,7 +8,6 @@ export interface News { id: string; title: string; body: string; link: string; k
 
 const READ_KEY = "grescue.news.readAt";      // everything at or before this time is read
 const SEEN_KEY = "grescue.news.notified";    // ids already announced with a notification
-const UPDATE_KEY = "grescue.update.notified"; // versions already announced
 const POPPED_KEY = "grescue.news.popped";     // important ids already shown as a pop-up
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -76,6 +75,12 @@ async function fetchNews(): Promise<News[]> {
   try { const { invoke } = await import("@tauri-apps/api/core"); return await invoke<News[]>("news"); } catch { return []; }
 }
 
+/** Tells the user a new version is ready, as a system notification. Called once
+ *  each time G-Rescue opens (and once more if a newer version appears while it's open). */
+export function notifyUpdate(u: Update): void {
+  notify(`G-Rescue ${u.version} is ready`, `${u.notes || "Fixes and improvements."} Press Update now: it takes under a minute.`);
+}
+
 /** Gets the latest news (and the update, if any), announces what is new, and
  *  returns the important unread message to show as a pop-up, if there is one. */
 export async function refreshInbox(u: Update | null, openUpdatePop: () => void): Promise<News | null> {
@@ -91,10 +96,6 @@ export async function refreshInbox(u: Update | null, openUpdatePop: () => void):
     if (!firstRun && n.at > r) notify(n.title, n.body || "Open G-Rescue to read it.");
   }
   store.set(SEEN_KEY, [...seen].slice(-200).join(",") || "-");
-  if (u && store.get(UPDATE_KEY) !== u.version) {
-    store.set(UPDATE_KEY, u.version);
-    notify(`G-Rescue ${u.version} is ready`, `${u.notes || "Fixes and improvements."} Open G-Rescue and press Update now.`);
-  }
   refreshBadges();
   const popped = (store.get(POPPED_KEY) || "").split(",");
   return items.find((n) => n.important && n.at > r && !popped.includes(n.id)) ?? null;

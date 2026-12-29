@@ -7,7 +7,7 @@ import "./styles.css";
 import { mark } from "./logo";
 import { ABOUT_BTN, openAbout } from "./about";
 import { FEEDBACK_BTN, openFeedback } from "./feedback";
-import { inboxBtn, openInbox, openNewsPop, refreshBadges, refreshInbox } from "./inbox";
+import { inboxBtn, notifyUpdate, openInbox, openNewsPop, refreshBadges, refreshInbox } from "./inbox";
 import { openUpdate } from "./updatepop";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
@@ -637,27 +637,39 @@ const opened = showSplash(
 // Once per launch: is there a newer G-Rescue? Show a pop-up once the app is
 // open (never over a scan); the notice on the home screen stays until "Later".
 const demoUpdate = !inApp && location.search.includes("demo-update") ? { version: "2.3.0", notes: "Update in one click, plus news from Greylight right inside the app.", url: "https://g-rescue.web.app/#download" } : null;
-// Updates and news: checked when the app opens and every 6 hours while it stays
-// open. Anything new gets a system notification and a badge on the bell; the
-// update pop-up shows once per launch, never over a scan.
-let updatePopShown = false;
+// Updates and news: checked when the app opens, every hour while it stays open,
+// and when the window comes back to the front after a while. Each time G-Rescue
+// opens with a newer version waiting, people get the update pop-up and a system
+// notification. A pop-up that a scan held back shows as soon as the scan is over.
+let popShownFor = "";   // version shown as a pop-up since G-Rescue opened
+let notifiedFor = "";   // version announced with a notification since G-Rescue opened
+let lastCheck = 0;
+function showUpdateIfDue(): boolean {
+  if (!update || scan || access || popShownFor === update.version) return false;
+  popShownFor = update.version;
+  setTimeout(() => { if (!scan && update) openUpdate(update); }, 600);
+  return true;
+}
 async function checkForNews(): Promise<void> {
+  lastCheck = Date.now();
   const u = demoUpdate ?? (await checkUpdate());
   const isNew = !!u && u.version !== update?.version;
   if (u) update = u;
   const important = await refreshInbox(update, () => { if (update) openUpdate(update); });
+  if (update && notifiedFor !== update.version) {
+    notifiedFor = update.version;
+    notifyUpdate(update);
+  }
   if (scan) return;
   if (isNew) render(); else refreshBadges();
-  if (update && !updatePopShown) {
-    updatePopShown = true;
-    setTimeout(() => { if (!scan && update) openUpdate(update); }, 600);
-  } else if (important) {
+  if (!showUpdateIfDue() && important) {
     setTimeout(() => { if (!scan) openNewsPop(important); }, 600);
   }
 }
 opened.then(() => {
   checkForNews();
-  window.setInterval(checkForNews, 6 * 3600 * 1000);
+  window.setInterval(checkForNews, 3600 * 1000);
+  window.addEventListener("focus", () => { if (Date.now() - lastCheck > 15 * 60 * 1000) checkForNews(); });
 });
 // New cards appear by themselves: check again every few seconds.
-setInterval(() => { if (!scan && !access && account) refresh(); }, 3000);
+setInterval(() => { if (!scan && !access && account) { refresh(); showUpdateIfDue(); } }, 3000);
