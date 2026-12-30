@@ -79,6 +79,15 @@ footer svg{height:92px}footer a{color:inherit;display:inline-block;padding:10px 
 </style>
 <section id="end"><video muted loop playsinline preload="none" poster="media/design.jpg" data-src="media/design.mp4" aria-hidden="true"></video><h2>Tell us what you need</h2><p>Choose who you want to work with and what you need. Your quotation comes to you on WhatsApp.</p>
 <button id="book" class="pill" type="button"><svg viewBox="-112 -112 224 224" class="ap"></svg>Book your appointment</button></section>
+<style>
+#works{background:#fff;color:#000}#works h2{font-size:clamp(56px,11vw,190px);line-height:.92;letter-spacing:-.045em;padding:clamp(50px,9vh,110px) 5vw 34px}
+#works>div{display:grid;grid-template-columns:1fr 1fr}#works a{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(340px,64vh,680px);display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:clamp(24px,5vw,72px);background:#000;color:#fff;text-decoration:none;font-size:19px}
+#works img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:grayscale(1);transition:filter .6s,transform 1.2s var(--e)}#works a::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgb(0 0 0/.8),rgb(0 0 0/.25))}#works a:hover img,#works a:focus-visible img{filter:none;transform:scale(1.05)}#works b{font-weight:500;font-size:clamp(38px,6.200vw,96px);line-height:.95;letter-spacing:-.03em}#works svg{width:clamp(60px,9vw,130px);margin-bottom:auto;transition:transform .8s var(--e)}#works a:hover svg{transform:rotate(120deg)}#works a:focus-visible{outline-offset:-10px}
+@media(max-width:700px){#works>div{grid-template-columns:1fr}#works a{min-height:300px}}@media(hover:none){#works img{filter:none}}
+#go-works{position:fixed;z-index:30;top:max(16px,env(safe-area-inset-top));right:clamp(16px,3vw,40px);min-height:50px;padding:0 24px;font-size:18px;box-shadow:0 0 0 1.5px #fff}
+</style>
+<a id="go-works" class="pill" href="works/">Works</a>
+<section id="works"><h2>Works</h2><div><a href="works/#previous"><img src="media/photography-photo.jpg" alt="" loading="lazy"><svg viewBox="-112 -112 224 224" class="ap" aria-hidden="true"></svg><b>Previous work</b><span>See what we have made.</span></a><a href="works/#yours"><img src="media/videography-photo.jpg" alt="" loading="lazy"><svg viewBox="-112 -112 224 224" class="ap" aria-hidden="true"></svg><b>Your work</b><span>Open and download your photos and videos with your code.</span></a></div></section>
 <footer><span class="mk"></span><a href="https://wa.me/918824921392" target="_blank" rel="noopener">WhatsApp +91 88249 21392</a></footer>
 </main>
 
