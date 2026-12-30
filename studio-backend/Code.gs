@@ -38,6 +38,7 @@ function doPost(e) {
     if (b.action === 'submit') out = submit_(b);
     else if (b.action === 'events') out = publicEvents_();
     else if (b.action === 'event') out = publicEvent_(b);
+    else if (b.action === 'find') out = findEvent_(b);
     else if (b.action === 'code') out = code_(b);
     else if (b.action === 'login') out = login_(b);
     else {
@@ -252,9 +253,11 @@ function storage_() { try { const q = drive_('get', 'about?fields=storageQuota')
 function evList_() { return { ok: true, storage: storage_(), events: evRows_().filter(function (o) { return o.ID; }).reverse().map(evOut_) }; }
 function evOpen_(b) { const o = evFind_(b.id), list = count_files_(o); return { ok: true, event: evOut_(o), list: list }; }
 function evSave_(b) {
-  const e = b.event || {}, set = { Title: text_(e.title, 100), Client: text_(e.client, 100), Date: /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : '', About: text_(e.about, 1000), Shown: ['Website', 'Link', 'Hidden'].indexOf(e.shown) >= 0 ? e.shown : 'Hidden', Code: text_(e.code, 30) };
+  const e = b.event || {}, set = { Title: text_(e.title, 100), Client: text_(e.client, 100), Date: /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : '', About: text_(e.about, 1000), Shown: ['Work', 'Website', 'Link', 'Hidden'].indexOf(e.shown) >= 0 ? e.shown : 'Hidden', Code: text_(e.code, 30) };
   if (!set.Title) fail_('Give the event a name.');
   if (set.Code && set.Code.length < 6) fail_('Make the code 6 characters or longer.');
+  if (set.Shown === 'Work') set.Code = '';
+  if (set.Code && evRows_().some(function (r) { return r.ID !== String(b.id || '') && r.Code.toLowerCase() === set.Code.toLowerCase(); })) fail_('Another event already uses this code. Choose a different one.');
   const links = (Array.isArray(e.links) ? e.links : []).slice(0, 100).map(function (x) { return { title: text_(x.title, 100), url: text_(x.url, 1000) }; }).filter(function (x) { return x.url; });
   links.forEach(function (x) { if (!/^https:\/\/[^\s"<>]+$/.test(x.url)) fail_('Links must start with https://'); });
   set.Links = JSON.stringify(links);
@@ -310,7 +313,7 @@ function upChunk_(b) {
 }
 /* What clients see. Nothing here can change anything, and hidden events and codes never leave. */
 function publicEvents_() {
-  return { ok: true, events: evRows_().filter(function (o) { return o.ID && o.Shown === 'Website'; }).reverse().map(function (o) { return { id: o.ID, title: o.Title, date: o.Date, locked: !!o.Code, cover: o.Code ? '' : o.Cover, files: Number(o.Files) || 0, links: links_(o).length }; }) };
+  return { ok: true, events: evRows_().filter(function (o) { return o.ID && (o.Shown === 'Website' || o.Shown === 'Work'); }).reverse().map(function (o) { return { id: o.ID, work: o.Shown === 'Work', title: o.Title, date: o.Date, locked: !!o.Code, cover: o.Code ? '' : o.Cover, files: Number(o.Files) || 0, links: links_(o).length }; }) };
 }
 function publicEvent_(b) {
   const o = evRows_().filter(function (r) { return r.ID && r.ID === String(b.id) && r.Shown !== 'Hidden'; })[0]; if (!o) fail_('This event is not available. Ask Greylight for a new link.');
@@ -320,5 +323,12 @@ function publicEvent_(b) {
     if (Number(CacheService.getScriptCache().get('ev-' + o.ID) || 0) >= 200) fail_('Too many wrong codes. Wait an hour, or ask Greylight.');
     if (code.toLowerCase() !== o.Code.toLowerCase()) { count_('ev-' + o.ID, 200, 3600); fail_('That code is not right.'); }
   }
-  return { ok: true, title: o.Title, date: o.Date, about: o.About, cover: o.Cover, folder: o.Folder, links: links_(o), files: files_(o.Folder) };
+  const work = o.Shown === 'Work';
+  return { ok: true, work: work, title: o.Title, date: o.Date, about: o.About, cover: o.Cover, folder: work ? '' : o.Folder, links: links_(o), files: files_(o.Folder) };
+}
+function findEvent_(b) {  // a client types the code and gets the link of that one event
+  if (Number(CacheService.getScriptCache().get('ev-find') || 0) >= 300) fail_('Too many wrong codes. Wait an hour, or ask Greylight.');
+  const code = text_(b.code, 30).toLowerCase(), o = code.length >= 6 && evRows_().filter(function (r) { return r.ID && r.Code && r.Shown !== 'Hidden' && r.Code.toLowerCase() === code; })[0];
+  if (!o) { count_('ev-find', 300, 3600); fail_('No work was found with this code. Check it, or ask Greylight.'); }
+  return { ok: true, id: o.ID };
 }
