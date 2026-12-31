@@ -7,7 +7,7 @@
   Until then the private page opens WhatsApp with the quotation written and you press send.
   Never put the key on the website or in this file.
 */
-const SITE = 'https://greylightapp.github.io/studio/';
+const SITE = 'https://greylight.pages.dev/';
 const PEOPLE = ['Taha Kota', 'Ibrahim Calcutta'];
 const SERVICES = ['Photography', 'Videography', 'Graphic designing', 'Social media marketing', 'Digital marketing', 'Website designing'];
 const DECIMALS = { KWD: 3, INR: 2, USD: 2, AED: 2, SAR: 2 };
