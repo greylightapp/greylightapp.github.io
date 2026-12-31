@@ -2,6 +2,31 @@
 // download, check it against the official fingerprint, install, reopen.
 import { Update, computer, openLink } from "./support";
 import { inApp } from "./drives";
+import { track } from "./account";
+
+/** The update in progress, remembered until G-Rescue reopens so it can tell whether it worked. */
+const PENDING = "grescue.update.pending";
+let lastFailed = "";
+
+const ver = (v: string) => v.split(".").map((n) => parseInt(n, 10) || 0);
+const atLeast = (a: string, b: string) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return true; };
+
+/** Called once when G-Rescue opens: reports how the last one-click update went. */
+export async function checkLastUpdate(): Promise<void> {
+  let p: { from: string; to: string } | null = null;
+  try { p = JSON.parse(localStorage.getItem(PENDING) || "null"); } catch { p = null; }
+  if (!p || !p.to) return;
+  try { localStorage.removeItem(PENDING); } catch { /* ignore */ }
+  const now = await currentVersion();
+  let note = "";
+  if (inApp) { try { const { invoke } = await import("@tauri-apps/api/core"); note = (await invoke<string | null>("update_result")) || ""; } catch { /* ignore */ } }
+  if (now && atLeast(now, p.to)) {
+    track("updated", undefined, undefined, `${p.from} to ${now}`);
+  } else {
+    lastFailed = `The last update to ${p.to} didn't finish.`;
+    track("update_failed", undefined, undefined, `${p.from} to ${p.to}: ${note || "the new version didn't open"}`);
+  }
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const mb = (n: number) => `${(n / 1e6).toFixed(n > 1e8 ? 0 : 1)} MB`;
@@ -24,6 +49,7 @@ export async function installUpdate(version: string, onProgress: (p: Progress) =
   }
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
+  try { localStorage.setItem(PENDING, JSON.stringify({ from: await currentVersion(), to: version })); } catch { /* ignore */ }
   const off = await listen<Progress>("update-progress", (e) => onProgress(e.payload));
   try { await invoke("install_update", { version }); } finally { off(); }
 }
@@ -52,7 +78,7 @@ export async function openUpdate(u: Update): Promise<void> {
       <div class="up-bar"><i></i></div>
       <p class="up-state" aria-live="polite">Starting…</p>
     </div>
-    <p class="up-err" role="alert" hidden></p>
+    <p class="up-err" role="alert" ${lastFailed ? "" : "hidden"}>${lastFailed ? `${esc(lastFailed)} Press Update now to try again, or <a href="#" id="up-site0">download it from the website</a>.` : ""}</p>
   </div>`;
   document.body.appendChild(back);
   const $ = <T extends HTMLElement>(s: string) => back.querySelector(s) as T;
@@ -63,6 +89,7 @@ export async function openUpdate(u: Update): Promise<void> {
   back.addEventListener("click", (e) => { if (e.target === back) close(); });
   $(".gl-x").addEventListener("click", close);
   $("#up-later").addEventListener("click", close);
+  back.querySelector("#up-site0")?.addEventListener("click", (e) => { e.preventDefault(); openLink(u.url); });
   $("#up-get").addEventListener("click", async () => {
     busy = true;
     $(".up-body").hidden = true; $(".up-run").hidden = false; $(".up-err").hidden = true;

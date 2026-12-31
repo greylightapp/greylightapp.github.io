@@ -159,23 +159,53 @@ fn download_checked(app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, 
     Ok(path)
 }
 
+/// The command that finishes a Windows update after G-Rescue closes: wait 3 s
+/// (ping works without a console window, unlike timeout), run the installer
+/// silently over this copy, write down how the installer ended, open the new
+/// version. The note lets the reopened G-Rescue tell whether the update worked.
+pub fn windows_update_command(installer: &Path, exe: &Path, log: &Path) -> String {
+    let (i, e, l) = (installer.display().to_string(), exe.display().to_string(), log.display().to_string());
+    if [&i, &e, &l].iter().any(|p| p.contains('!') || p.contains('"')) {
+        // Rare paths delayed expansion can't hold: same update, without the note.
+        return format!("/D /S /C \"ping -n 4 127.0.0.1 >nul & \"{i}\" /S & start \"\" \"{e}\"\"");
+    }
+    format!("/D /V:ON /S /C \"ping -n 4 127.0.0.1 >nul & \"{i}\" /S & echo installer-exit !errorlevel!>\"{l}\" & start \"\" \"{e}\"\"")
+}
+
+/// Where the last update writes how it ended.
+fn result_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_cache_dir().ok().map(|d| d.join("update-result.txt"))
+}
+
+/// What the last update wrote about how it ended, once (then forgotten).
+#[tauri::command]
+pub fn update_result(app: AppHandle) -> Option<String> {
+    let f = result_file(&app)?;
+    let text = std::fs::read_to_string(&f).ok()?;
+    let _ = std::fs::remove_file(&f);
+    Some(text.trim().chars().take(200).collect())
+}
+
 #[cfg(target_os = "windows")]
-fn install(_app: &AppHandle, installer: &Path) -> Result<(), String> {
+pub fn spawn_windows_update(installer: &Path, exe: &Path, log: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // After G-Rescue closes: run the installer silently over this copy, then open the new version.
-    let script = format!(
-        "timeout /t 2 /nobreak >nul & \"{}\" /S & start \"\" \"{}\"",
-        installer.display(),
-        exe.display()
-    );
+    if let Some(dir) = log.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::remove_file(log);
     std::process::Command::new("cmd")
-        // /S makes cmd keep everything between the outer quotes exactly as written.
-        .raw_arg(format!("/S /C \"{script}\""))
+        .raw_arg(windows_update_command(installer, exe, log))
         .creation_flags(0x0800_0000 | 0x0000_0008) // no window, detached
         .spawn()
-        .map_err(|e| format!("The update couldn't start: {e}"))?;
-    Ok(())
+        .map(|_| ())
+        .map_err(|e| format!("The update couldn't start: {e}"))
+}
+
+#[cfg(target_os = "windows")]
+fn install(app: &AppHandle, installer: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let log = result_file(app).ok_or("No folder for the update")?;
+    spawn_windows_update(installer, &exe, &log)
 }
 
 #[cfg(target_os = "macos")]
@@ -226,7 +256,19 @@ fn install(_app: &AppHandle, _file: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{expected_hash, installer_name, is_newer};
+    use super::{expected_hash, installer_name, is_newer, windows_update_command};
+    use std::path::Path;
+
+    #[test]
+    fn windows_update_waits_installs_notes_and_reopens() {
+        let c = windows_update_command(Path::new(r"C:\Users\Ana\AppData\Local\g\update\G-Rescue_2.3.6_x64-setup.exe"), Path::new(r"C:\Program Files\G-Rescue\g-rescue.exe"), Path::new(r"C:\Users\Ana\AppData\Local\g\update-result.txt"));
+        assert!(c.starts_with("/D /V:ON /S /C \"ping -n 4 127.0.0.1 >nul & "), "{c}");
+        assert!(c.contains(r#""C:\Users\Ana\AppData\Local\g\update\G-Rescue_2.3.6_x64-setup.exe" /S & echo installer-exit !errorlevel!>"C:\Users\Ana\AppData\Local\g\update-result.txt""#), "{c}");
+        assert!(c.ends_with(r#"start "" "C:\Program Files\G-Rescue\g-rescue.exe"""#), "{c}");
+        assert!(!c.contains("timeout"));
+        let odd = windows_update_command(Path::new(r"C:\Users\Hi!\a.exe"), Path::new(r"C:\b.exe"), Path::new(r"C:\c.txt"));
+        assert!(!odd.contains("/V:ON") && odd.contains("/S &"), "{odd}");
+    }
 
     #[test]
     fn finds_the_published_hash() {

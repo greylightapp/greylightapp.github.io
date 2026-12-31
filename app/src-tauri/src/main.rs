@@ -6,5 +6,8 @@ fn main() {
     if let Some(code) = g_rescue_lib::runner_mode() {
         std::process::exit(code);
     }
+    if let Some(code) = g_rescue_lib::update_selftest() {
+        std::process::exit(code);
+    }
     g_rescue_lib::run()
 }

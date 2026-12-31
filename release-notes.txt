@@ -1,1 +1,1 @@
-Shows you each new version as soon as it's out, with a notification every time you open G-Rescue. Plus the fixes for scans that stopped with an error on Windows and Mac.
+Important fix: scans that stopped with an error now work on Windows and Mac. Updates also install more reliably, and you're told about every new version when you open G-Rescue.

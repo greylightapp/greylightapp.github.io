@@ -8,7 +8,7 @@ import { mark } from "./logo";
 import { ABOUT_BTN, openAbout } from "./about";
 import { FEEDBACK_BTN, openFeedback } from "./feedback";
 import { inboxBtn, notifyUpdate, openInbox, openNewsPop, refreshBadges, refreshInbox } from "./inbox";
-import { openUpdate } from "./updatepop";
+import { checkLastUpdate, openUpdate } from "./updatepop";
 import { DRIVE_ICON, REFRESH, WARN } from "./icons";
 import { Drive, KIND_LABEL, formatSize, listDrives, inApp } from "./drives";
 import { Update, checkUpdate, noteProblem } from "./support";
@@ -667,6 +667,7 @@ async function checkForNews(): Promise<void> {
   }
 }
 opened.then(() => {
+  checkLastUpdate();
   checkForNews();
   window.setInterval(checkForNews, 3600 * 1000);
   window.addEventListener("focus", () => { if (Date.now() - lastCheck > 15 * 60 * 1000) checkForNews(); });

@@ -248,7 +248,7 @@ const num = n => Number(n || 0);
 const fmtN = n => num(n).toLocaleString('en');
 const fmtB = b => { b = num(b); if (b >= 1e12) return (b / 1e12).toFixed(2) + ' TB'; if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB'; if (b >= 1e6) return (b / 1e6).toFixed(0) + ' MB'; return b ? (b / 1e3).toFixed(0) + ' KB' : '0'; };
 const fmtT = ms => ms ? new Date(num(ms)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
-const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', scan_failed: 'Scan failed', recovered: 'Recovered' };
+const EVT = { sign_in: 'Signed in', app_open: 'Opened', scan_done: 'Scan finished', scan_failed: 'Scan failed', recovered: 'Recovered', updated: 'Updated', update_failed: 'Update failed' };
 
 let users = [], events = [], feedback = [], news = [], fstat = 'new', days = 30, sortKey = 'lastOpenedAt', sortDir = -1;
 
@@ -359,7 +359,7 @@ function failCause(e) {
   return { key, label: e.why, fix: '' };
 }
 function renderFails(ev) {
-  const failed = ev.filter(e => e.type === 'scan_failed');
+  const failed = ev.filter(e => e.type === 'scan_failed' || e.type === 'update_failed').map(e => e.type === 'update_failed' ? { ...e, why: 'Update didn\'t finish: ' + (e.why || 'no reason') } : e);
   const groups = new Map();
   for (const e of failed) {
     const c = failCause(e);

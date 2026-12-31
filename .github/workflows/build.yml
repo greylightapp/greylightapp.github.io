@@ -150,6 +150,37 @@ jobs:
           $eng = Join-Path (Split-Path $exe) "engines"
           if (-not (Test-Path "$eng\terminfo\63\cygwin")) { throw "::error::the built app has no engines\terminfo folder" }
           python tests/robot/installed_app_test.py $exe $eng
+      - name: Test a one-click update on a real Windows install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem target -Recurse -Filter *-setup.exe | Where-Object { $_.FullName -match 'nsis' } | Select-Object -First 1).FullName
+          Write-Host "Installer: $setup"
+          # 1. Install G-Rescue the way people do, and open it.
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $inst = Get-ChildItem "$env:ProgramFiles\G-Rescue" -Filter *.exe -Recurse | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+          if (-not $inst) { throw "::error::G-Rescue wasn't installed" }
+          $exe = $inst.FullName; Write-Host "Installed: $exe"
+          $first = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 8
+          # 2. Run the exact command a one-click update uses, from the installed copy.
+          $note = Join-Path $env:RUNNER_TEMP "update-result.txt"
+          $t0 = Get-Date
+          $p = Start-Process $exe -ArgumentList @('--update-selftest', "`"$setup`"", "`"$note`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "::error::the update command didn't start (exit $($p.ExitCode))" }
+          # 3. It must install over the open copy, note the result and open the new version.
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $note); $i++) { Start-Sleep -Seconds 1 }
+          if (-not (Test-Path $note)) { throw "::error::the update never finished installing" }
+          $result = (Get-Content $note -Raw).Trim(); Write-Host "Update note: $result"
+          if ($result -ne 'installer-exit 0') { throw "::error::the installer failed during the update: $result" }
+          $reopened = $null
+          for ($i = 0; $i -lt 30 -and -not $reopened; $i++) {
+            Start-Sleep -Seconds 1
+            $reopened = Get-Process | Where-Object { $_.Path -eq $exe -and $_.StartTime -gt $t0 -and $_.Id -ne $p.Id } | Select-Object -First 1
+          }
+          if (-not $reopened) { throw "::error::G-Rescue didn't reopen after the update" }
+          Write-Host "Reopened after the update: pid $($reopened.Id)"
+          Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
           name: g-rescue-${{ matrix.name }}

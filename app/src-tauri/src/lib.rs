@@ -436,6 +436,26 @@ fn discard_scan(scan_id: String) -> Result<(), String> {
 }
 
 /// `G-Rescue --engine-runner <job.json>` runs a scan and exits; it never opens a window.
+/// `--update-selftest <installer> <note>` (Windows, used by the cloud test):
+/// runs the exact command a one-click update uses on this copy, then exits.
+pub fn update_selftest() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) != Some("--update-selftest") {
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let (Some(installer), Some(note)) = (args.get(2), args.get(3)) else { return Some(2) };
+        let exe = std::env::current_exe().ok()?;
+        return Some(match update::spawn_windows_update(Path::new(installer), &exe, Path::new(note)) {
+            Ok(()) => 0,
+            Err(_) => 1,
+        });
+    }
+    #[allow(unreachable_code)]
+    Some(3)
+}
+
 pub fn runner_mode() -> Option<i32> {
     let args: Vec<String> = std::env::args().collect();
     let i = args.iter().position(|a| a == "--engine-runner")?;
@@ -449,7 +469,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, account::send_feedback, update::check_update, update::install_update, account::news, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, thumbnail, open_folder, discard_scan])
+        .invoke_handler(tauri::generate_handler![account::account, account::sign_in, account::sign_out, account::delete_account, account::track, account::send_feedback, update::check_update, update::install_update, update::update_result, account::news, list_drives, disk_access, open_disk_access_settings, start_scan, stop_scan, usage, default_destination, recover_files, thumbnail, open_folder, discard_scan])
         .run(tauri::generate_context!())
         .expect("G-Rescue could not start");
 }
