@@ -1,9 +1,9 @@
 /*
   GREYLIGHT BACKEND: bookings, prices, quotations, the WhatsApp bot, files and the words and pictures of the website.
   Runs free in Greylight's Google account. The lists live in the Google Sheet "Greylight bookings".
-  Files live in Greylight's own storage (Backblaze B2, private). Nothing is kept in Google Drive.
+  Files live in the Google Drive of greylightcompany53@gmail.com. The app can only see files it made itself.
 
-  Keys are pasted in the private website (Settings) by the owner and kept in Script Properties.
+  The WhatsApp key is pasted in the private website (Settings) by the owner and kept in Script Properties.
   Never put a key on the website or in this file.
 */
 const SITE = 'https://greylight.pages.dev/';
@@ -13,9 +13,8 @@ const DECIMALS = { KWD: 3, INR: 2, USD: 2, AED: 2, SAR: 2 };
 const STATUSES = ['New', 'Quotation sent', 'Accepted', 'Finished', 'Cancelled'];
 const HEAD = ['Number', 'Received', 'Hired', 'Type', 'Services', 'Client', 'WhatsApp', 'Company', 'Location', 'Date', 'Duration', 'Budget', 'Details', 'Status', 'Currency', 'Prices', 'Total', 'Valid until', 'Note', 'Quoted at', 'Quoted by', 'Sent by', 'Private note'];
 const EHEAD = ['ID', 'Title', 'Client', 'Date', 'About', 'Folder', 'Shown', 'Code', 'Links', 'Cover', 'Files', 'Size', 'Created'];
-const FHEAD = ['ID', 'Event', 'Name', 'Ext', 'Size', 'Type', 'Small', 'Created'];
+const FHEAD = ['ID', 'Event', 'Name', 'Ext', 'Size', 'Type', 'Small', 'Created', 'Drive'];
 const WHEAD = ['Saved', 'By', 'Content'];
-const BUCKET = 'greylight-company-files', B2HOST = 's3.us-east-005.backblazeb2.com', REGION = 'us-east-005', LIMIT = 9.9e9;
 const YCLOUD = 'https://api.ycloud.com/v2/whatsapp/';
 const NUMBER = '+918824921392';
 
@@ -28,7 +27,7 @@ function setup() {
   const sh = book.getSheetByName('Bookings') || book.insertSheet('Bookings');
   if (!sh.getLastRow()) { sh.appendRow(HEAD); sh.setFrozenRows(1); }
   MailApp.getRemainingDailyQuota();
-  tab_('Events', EHEAD); tab_('Files', FHEAD); tab_('Website', WHEAD); sh.getRange(1, HEAD.length).setValue(HEAD[HEAD.length - 1]);
+  tab_('Events', EHEAD); tab_('Files', FHEAD).getRange(1, FHEAD.length).setValue('Drive'); root_('EVENTS_FOLDER', 'Greylight events'); root_('SMALL_FOLDER', 'Greylight website pictures'); tab_('Website', WHEAD); sh.getRange(1, HEAD.length).setValue(HEAD[HEAD.length - 1]);
   console.log('Ready. Owner: ' + p.getProperty('OWNER'));
 }
 function doGet() { return ContentService.createTextOutput('Greylight backend is running.'); }
@@ -45,7 +44,7 @@ function doPost(e) {
     else if (b.action === 'login') out = login_(b);
     else {
       const me = who_(b.token);
-      const run = { list: list_, add: add_, quote: quote_, status: status_, note: note_, remove: remove_, pdf: pdfAction_, team: team_, saveTeam: saveTeam_, logout: logout_, keys: keys_, evList: evList_, evOpen: evOpen_, evSave: evSave_, evDelete: evDelete_, upStart: upStart_, upDone: upDone_, upStop: upStop_, evFile: evFile_, store: store_, tidy: tidy_, web: web_, webSave: webSave_, webFile: webFile_ }[b.action];
+      const run = { list: list_, add: add_, quote: quote_, status: status_, note: note_, remove: remove_, pdf: pdfAction_, team: team_, saveTeam: saveTeam_, logout: logout_, keys: keys_, evList: evList_, evOpen: evOpen_, evSave: evSave_, evDelete: evDelete_, upStart: upStart_, upStatus: upStatus_, upChunk: upChunk_, upDone: upDone_, upStop: upStop_, evFile: evFile_, store: store_, tidy: tidy_, web: web_, webSave: webSave_, webFile: webFile_ }[b.action];
       out = run ? run(b, me) : fail_('Unknown action');
     }
   } catch (err) {
@@ -214,60 +213,37 @@ function check_(r) {
   const e = new Error((j.error || {}).message || 'WhatsApp refused the message'); e.shown = true; e.info = j.error; throw e;
 }
 
-/* ---------- Greylight's own storage: signed links to a private bucket ---------- */
-const K_ = [1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298];
-function sha_(b) {  // SHA-256 of a list of bytes. Written here because one page can need hundreds of signatures.
-  const n = b.length, len = ((n + 72) >> 6) << 6, m = new Uint8Array(len), w = new Int32Array(64), h = new Int32Array([1779033703, -1150833019, 1013904242, -1521486534, 1359893119, -1694144372, 528734635, 1541459225]);
-  m.set(b); m[n] = 128; const bits = n * 8; for (let i = 0; i < 4; i++) m[len - 1 - i] = bits >>> (8 * i);
-  for (let o = 0; o < len; o += 64) {
-    for (let i = 0; i < 16; i++) w[i] = m[o + 4 * i] << 24 | m[o + 4 * i + 1] << 16 | m[o + 4 * i + 2] << 8 | m[o + 4 * i + 3];
-    for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = w[i - 16] + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10); }
-    let a = h[0], c1 = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], k = h[7];
-    for (let i = 0; i < 64; i++) {
-      const t = k + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K_[i] + w[i] | 0, u = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & c1 ^ a & c ^ c1 & c) | 0;
-      k = g; g = f; f = e; e = d + t | 0; d = c; c = c1; c1 = a; a = t + u | 0;
-    }
-    h[0] += a; h[1] += c1; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
-  }
-  const out = new Uint8Array(32); for (let i = 0; i < 32; i++) out[i] = h[i >> 2] >>> (24 - 8 * (i & 3)); return out;
+/* ---------- files: kept in the Google Drive of greylightcompany53@gmail.com. The app only sees files it made itself. ---------- */
+const DRIVE = 'https://www.googleapis.com/drive/v3/', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files', DIR = 'application/vnd.google-apps.folder';
+function req_(method, path, body) { const o = { url: DRIVE + path, method: method, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }; if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); } return o; }
+function ok_(r) {
+  const t = r.getContentText(); if (r.getResponseCode() < 300) return t ? JSON.parse(t) : {};
+  console.error('Drive', r.getResponseCode(), t.slice(0, 400)); const e = new Error(/storageQuota/i.test(t) ? 'Your Google Drive is full. Delete something first.' : 'Google Drive did not answer. Try again.'); e.shown = true; e.code = r.getResponseCode(); throw e;
 }
-function ascii_(s) { const o = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o; }
-function hmac_(key, text) {
-  const k = new Uint8Array(64), t = ascii_(text), a = new Uint8Array(64 + t.length), b = new Uint8Array(96); k.set(key);
-  for (let i = 0; i < 64; i++) { a[i] = k[i] ^ 54; b[i] = k[i] ^ 92; } a.set(t, 64); b.set(sha_(a), 64); return sha_(b);
+function drive_(method, path, body) { const o = req_(method, path, body); return ok_(UrlFetchApp.fetch(o.url, o)); }
+function every_(list) { for (let i = 0; i < list.length; i += 40) UrlFetchApp.fetchAll(list.slice(i, i + 40)).forEach(function (r) { if (r.getResponseCode() !== 404) ok_(r); }); }
+function folder_(name, parent) { return drive_('post', 'files?fields=id', { name: name, mimeType: DIR, parents: parent ? [parent] : undefined }).id; }
+function root_(key, name) {
+  const p = props_(); let id = p.getProperty(key); if (id) try { if (!drive_('get', 'files/' + id + '?fields=id,trashed').trashed) return id; } catch (err) { if (err.code !== 404) throw err; }
+  id = folder_(name); p.setProperty(key, id); return id;
 }
-function hex_(b) { let s = ''; for (let i = 0; i < b.length; i++) s += (b[i] < 16 ? '0' : '') + b[i].toString(16); return s; }
-function enc_(s) { return encodeURIComponent(s).replace(/[!'()*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); }); }
-let day0_ = '', key0_ = null, id0_ = '';
-function connected_() { const p = props_(); return !!(p.getProperty('B2_ID') && p.getProperty('B2_KEY')); }
-/* A link that works for a while and only for this one file and action. Reading links stay the same for 12 hours so browsers can keep the picture. */
-function sign_(method, key, query, fixed) {
-  const step = fixed ? 432e5 : 1, iso = new Date(Math.floor(Date.now() / step) * step).toISOString().replace(/[-:]|\.\d+/g, ''), day = iso.slice(0, 8), scope = day + '/' + REGION + '/s3/aws4_request';
-  if (day0_ !== day) { const p = props_(); id0_ = p.getProperty('B2_ID'); const k = p.getProperty('B2_KEY'); if (!id0_ || !k) fail_('Greylight storage is not connected yet. Open Settings and add the storage key.'); key0_ = hmac_(hmac_(hmac_(hmac_(ascii_('AWS4' + k), day), REGION), 's3'), 'aws4_request'); day0_ = day; }
-  const q = Object.assign({ 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': id0_ + '/' + scope, 'X-Amz-Date': iso, 'X-Amz-Expires': fixed ? '172800' : '86400', 'X-Amz-SignedHeaders': 'host' }, query || {});
-  const path = '/' + BUCKET + (key ? '/' + key.split('/').map(enc_).join('/') : ''), qs = Object.keys(q).sort().map(function (k) { return enc_(k) + '=' + enc_(q[k]); }).join('&');
-  const canon = method + '\n' + path + '\n' + qs + '\nhost:' + B2HOST + '\n\nhost\nUNSIGNED-PAYLOAD';
-  return 'https://' + B2HOST + path + '?' + qs + '&X-Amz-Signature=' + hex_(hmac_(key0_, 'AWS4-HMAC-SHA256\n' + iso + '\n' + scope + '\n' + hex_(sha_(ascii_(canon)))));
+function open_(id, on) {
+  const have = (drive_('get', 'files/' + id + '/permissions?fields=permissions(id,type)').permissions || []).filter(function (x) { return x.type === 'anyone'; });
+  if (on && !have.length) drive_('post', 'files/' + id + '/permissions', { type: 'anyone', role: 'reader' }); if (!on) have.forEach(function (x) { drive_('delete', 'files/' + id + '/permissions/' + x.id); });
 }
-function b2_(method, key, query, o) {
-  const r = UrlFetchApp.fetch(sign_(method, key, query), Object.assign({ method: method.toLowerCase(), muteHttpExceptions: true }, o || {})), c = r.getResponseCode();
-  if (c < 300) return r;
-  const t = r.getContentText(); console.error('Storage', method, c, t.slice(0, 400));
-  const e = new Error(/cap/i.test(t) && c === 403 ? 'The free daily limit of the storage is reached. It starts again tomorrow.' : 'Greylight storage did not answer. Try again.'); e.shown = true; e.code = c; throw e;
+function dirs_(o) { const p = String(o.Folder).split(' '); return { full: p[0], small: p[1] }; }  // the real files, and the small pictures for looking
+/* Client files: both folders open with the link. Previous work: only small pictures and films. Hidden: closed. */
+function access_(o, was) {
+  const d = dirs_(o), now = o.Shown; open_(d.small, now !== 'Hidden'); open_(d.full, now === 'Link' || now === 'Website');
+  if (now === 'Work' || was === 'Work') fRows_(o.ID).filter(isFilm_).forEach(function (f) { open_(ids_(f).o, now === 'Work'); });
 }
-function xml_(t, tag) { const m = new RegExp('<' + tag + '>([^<]*)</' + tag + '>').exec(t); return m ? m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : ''; }
-function wipe_(prefix) {  // removes files for good, with every old copy
-  for (let round = 0; round < 30; round++) {
-    const t = b2_('GET', '', { versions: '', prefix: prefix, 'max-keys': '1000' }).getContentText(), all = (t.match(/<(Version|DeleteMarker)>[\s\S]*?<\/\1>/g) || []).map(function (x) { return [xml_(x, 'Key'), xml_(x, 'VersionId')]; });
-    if (!all.length) return; drop_(all);
-  }
-}
-function drop_(all) {
-  for (let i = 0; i < all.length; i += 1000) {
-    const body = '<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>' + all.slice(i, i + 1000).map(function (x) { return '<Object><Key>' + esc_(x[0]) + '</Key>' + (x[1] ? '<VersionId>' + esc_(x[1]) + '</VersionId>' : '') + '</Object>'; }).join('') + '</Delete>';
-    const r = b2_('POST', '', { delete: '' }, { contentType: 'application/xml', payload: body, headers: { 'Content-MD5': Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body)) } }).getContentText();
-    if (/<Error>/.test(r)) { console.error('Not deleted', r.slice(0, 400)); fail_('Some files could not be deleted. Try again.'); }
-  }
+function room_() { const q = drive_('get', 'about?fields=storageQuota').storageQuota; return { used: Number(q.usage) || 0, limit: Number(q.limit) || 0 }; }
+function seen_(folder) {  // what is really in a Drive folder, by the number we gave each file
+  const out = {}; let page = '';
+  do {
+    const r = drive_('get', 'files?pageSize=1000&fields=nextPageToken,files(id,size,appProperties)&q=' + encodeURIComponent("'" + folder + "' in parents and trashed = false") + (page ? '&pageToken=' + encodeURIComponent(page) : ''));
+    (r.files || []).forEach(function (f) { const a = f.appProperties || {}; if (a.gl) out[a.gl + a.kind] = { id: f.id, size: Number(f.size) || 0 }; }); page = r.nextPageToken || '';
+  } while (page); return out;
 }
 
 /* ---------- lists ---------- */
@@ -279,30 +255,29 @@ function evFind_(id) { return evRows_().filter(function (r) { return r.ID === St
 function evSet_(row, o) { const sh = tab_('Events', EHEAD); Object.keys(o).forEach(function (h) { sh.getRange(row, EHEAD.indexOf(h) + 1).setValue(cell_(o[h])); }); }
 function links_(o) { try { return JSON.parse(o.Links || '[]'); } catch (err) { return []; } }
 function fRows_(event) { return read_('Files', FHEAD).filter(function (f) { return event == null || f.Event === event; }); }
-function isPic_(f) { return /^(image|video)\//.test(f.Type); }
-function base_(f) { return (f.Event === 'site' ? 'site/' : 'e/' + f.Event + '/') + f.ID + '/'; }
-function full_(f) { return base_(f) + 'file' + (f.Ext ? '.' + f.Ext : ''); }
-/* t: small picture, v: big picture for looking, d: the real file to download, o: the real file to play. Previous work never gets d, and photos there never get the original. */
+function ids_(f) { try { return JSON.parse(f.Drive || '{}'); } catch (err) { return {}; } }
+function isFilm_(f) { return /^video\//.test(f.Type); }
+function thumb_(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w; }
+function down_(id) { return 'https://drive.usercontent.google.com/download?id=' + encodeURIComponent(id) + '&export=download&confirm=t'; }
+/* t: small picture, v: big picture for looking, p: player, d: the real file. Previous work never gets d, and never the number of an original photo. */
 function fOut_(f, how) {
-  const o = { id: f.ID, name: f.Name, size: Number(f.Size) || 0, type: f.Type };
-  if (f.Small) { o.t = sign_('GET', base_(f) + 't.jpg', null, true); if (/^image/.test(f.Type)) o.v = sign_('GET', base_(f) + 'v.jpg', null, true); }
-  if (how === 'all' || /^video|^audio/.test(f.Type) || (how === 'client' && !f.Small && /^image\/(jpeg|png|webp|gif|avif)$/.test(f.Type))) o.o = sign_('GET', full_(f), null, true);
-  if (how !== 'work') o.d = sign_('GET', full_(f), { 'response-content-disposition': 'attachment; filename="file' + (f.Ext ? '.' + f.Ext : '') + '"; filename*=UTF-8\'\'' + enc_(f.Name) }, true);
-  if (how === 'work') delete o.name; return o;
+  const i = ids_(f), work = how === 'work', o = { id: f.ID, size: Number(f.Size) || 0, type: f.Type }, pic = /^image\//.test(f.Type) && f.Type !== 'image/svg+xml', src = i.t || (!work && (pic || isFilm_(f)) ? i.o : '');
+  if (src) o.t = thumb_(src, 640); if (pic && (i.v || !work)) o.v = thumb_(i.v || i.o, 2000); if (f.Small) o.s = 1;
+  if (/^(video|audio)\//.test(f.Type)) o.p = 'https://drive.google.com/file/d/' + encodeURIComponent(i.o) + '/preview'; if (!work) { o.name = f.Name; o.d = down_(i.o); } return o;
 }
 function sort_(l) { const c = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }); return l.sort(function (a, b) { return c.compare(a.Name, b.Name); }); }
-function cover_(o, files) { const f = o.Cover && files.filter(function (x) { return x.ID === o.Cover; })[0]; return f && f.Small ? fOut_(f, 'work') : null; }
+function cover_(o, files) { const f = o.Cover && files.filter(function (x) { return x.ID === o.Cover; })[0]; if (!f || !f.Small) return null; const i = ids_(f); return { t: thumb_(i.t, 800), v: thumb_(i.v || i.t, 2000) }; }
 function evOut_(o, files) {
   const mine = files.filter(function (f) { return f.Event === o.ID; });
-  return { id: o.ID, title: o.Title, client: o.Client, date: o.Date, about: o.About, shown: o.Shown, code: o.Code, links: links_(o), coverId: o.Cover, cover: connected_() ? cover_(o, mine) : null, files: mine.length, size: mine.reduce(function (a, f) { return a + Number(f.Size); }, 0) };
+  return { id: o.ID, title: o.Title, client: o.Client, date: o.Date, about: o.About, shown: o.Shown, code: o.Code, links: links_(o), coverId: o.Cover, cover: o.Shown === 'Hidden' ? null : cover_(o, mine), files: mine.length, size: used_(mine) };
 }
 function count_files_(id) {  // keeps the totals and the cover right after every change
-  const o = evFind_(id), l = sort_(fRows_(id)), pics = l.filter(function (f) { return f.Small; }), set = { Files: String(l.length), Size: String(l.reduce(function (a, f) { return a + Number(f.Size); }, 0)) };
+  const o = evFind_(id), l = sort_(fRows_(id)), pics = l.filter(function (f) { return f.Small; }), set = { Files: String(l.length), Size: String(used_(l)) };
   set.Cover = pics.some(function (f) { return f.ID === o.Cover; }) ? o.Cover : (pics.filter(function (f) { return /^image/.test(f.Type); })[0] || pics[0] || { ID: '' }).ID; evSet_(o.row, set); return Object.assign(o, set);
 }
 function used_(files) { return files.reduce(function (a, f) { return a + Number(f.Size); }, 0); }
-function evList_() { const f = fRows_(); return { ok: true, connected: connected_(), used: used_(f), limit: LIMIT, events: evRows_().reverse().map(function (o) { return evOut_(o, f); }) }; }
-function evOpen_(b) { const o = evFind_(b.id), all = fRows_(), l = sort_(all.filter(function (f) { return f.Event === o.ID; })); return { ok: true, used: used_(all), limit: LIMIT, connected: connected_(), event: evOut_(o, l), list: connected_() ? l.map(function (f) { return fOut_(f, 'all'); }) : [] }; }
+function evList_() { const f = fRows_(), q = room_(); return { ok: true, used: q.used, limit: q.limit, events: evRows_().reverse().map(function (o) { return evOut_(o, f); }) }; }
+function evOpen_(b) { const o = evFind_(b.id), l = sort_(fRows_(o.ID)); return { ok: true, event: evOut_(o, l), list: l.map(function (f) { return fOut_(f, 'all'); }) }; }
 function evSave_(b) {
   const e = b.event || {}, set = { Title: text_(e.title, 100), Client: text_(e.client, 100), Date: /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : '', About: text_(e.about, 1000), Shown: ['Work', 'Website', 'Link', 'Hidden'].indexOf(e.shown) >= 0 ? e.shown : 'Hidden', Code: text_(e.code, 30) };
   if (!set.Title) fail_('Give it a name.');
@@ -311,118 +286,98 @@ function evSave_(b) {
   const links = (Array.isArray(e.links) ? e.links : []).slice(0, 100).map(function (x) { return { title: text_(x.title, 100), url: text_(x.url, 1000) }; }).filter(function (x) { return x.url; });
   links.forEach(function (x) { if (!/^https:\/\/[^\s"<>]+$/.test(x.url)) fail_('Links must start with https://'); });
   set.Links = JSON.stringify(links); let id = String(b.id || '');
-  locked_(function () {
-    if (set.Code && evRows_().some(function (r) { return r.ID !== id && r.Code.toLowerCase() === set.Code.toLowerCase(); })) fail_('Another album already uses this code. Choose a different one.');
-    if (id) evSet_(evFind_(id).row, set);
-    else { id = Utilities.getUuid().replace(/-/g, '').slice(0, 12); append_('Events', EHEAD, Object.assign({ ID: id, Files: '0', Size: '0', Created: new Date().toISOString() }, set)); }
-  });
+  const taken = function () { if (set.Code && evRows_().some(function (r) { return r.ID !== id && r.Code.toLowerCase() === set.Code.toLowerCase(); })) fail_('Another album already uses this code. Choose a different one.'); }; taken();
+  if (!id) {
+    const o = Object.assign({ ID: Utilities.getUuid().replace(/-/g, '').slice(0, 12), Files: '0', Size: '0', Created: new Date().toISOString() }, set);
+    o.Folder = folder_(set.Title, root_('EVENTS_FOLDER', 'Greylight events')) + ' ' + folder_(set.Title, root_('SMALL_FOLDER', 'Greylight website pictures')); access_(o, '');
+    locked_(function () { taken(); append_('Events', EHEAD, o); }); id = o.ID;
+  } else {
+    const old = evFind_(id), d = dirs_(old); if (old.Shown !== set.Shown) access_(Object.assign({}, old, { Shown: set.Shown }), old.Shown);
+    if (old.Title !== set.Title) every_([req_('patch', 'files/' + d.full, { name: set.Title }), req_('patch', 'files/' + d.small, { name: set.Title })]);
+    locked_(function () { taken(); evSet_(evFind_(id).row, set); });
+  }
   return { ok: true, event: evOut_(evFind_(id), fRows_(id)) };
 }
 function fDrop_(ids) { const sh = tab_('Files', FHEAD); fRows_().filter(function (f) { return ids.indexOf(f.ID) >= 0; }).reverse().forEach(function (f) { sh.deleteRow(f.row); }); }
+function gone_(list) { const all = []; list.forEach(function (f) { const i = ids_(f); ['o', 't', 'v'].forEach(function (k) { if (i[k]) all.push(req_('delete', 'files/' + i[k])); }); }); every_(all); }  // for good, so the space is free again
 function evDelete_(b) {
-  const o = evFind_(b.id), ids = fRows_(o.ID).map(function (f) { return f.ID; }); if (connected_()) wipe_('e/' + o.ID + '/'); else if (ids.length) fail_('Greylight storage is not connected, so the files cannot be deleted.');
-  return locked_(function () { fDrop_(ids); tab_('Events', EHEAD).deleteRow(evFind_(b.id).row); return { ok: true }; });
+  const o = evFind_(b.id), d = dirs_(o); every_([d.full, d.small].filter(Boolean).map(function (x) { return req_('delete', 'files/' + x); }));
+  return locked_(function () { fDrop_(fRows_(o.ID).map(function (f) { return f.ID; })); tab_('Events', EHEAD).deleteRow(evFind_(b.id).row); return { ok: true }; });
 }
 function evFile_(b) {
   const o = evFind_(b.id), want = (Array.isArray(b.files) ? b.files : [b.file]).slice(0, 1000).map(String), list = fRows_(o.ID).filter(function (f) { return want.indexOf(f.ID) >= 0; });
   if (!list.length || list.length !== want.length) fail_('This file is not in this album.');
-  if (b.what === 'delete') { if (list.length > 3) dropMany_(list); else list.forEach(function (f) { wipe_(base_(f)); }); locked_(function () { fDrop_(want); }); }
-  else if (b.what === 'rename') { const n = text_(b.name, 200).replace(/[\/\\]/g, '-'); if (!n) fail_('Give the file a name.'); locked_(function () { tab_('Files', FHEAD).getRange(fRows_(o.ID).filter(function (f) { return f.ID === want[0]; })[0].row, 3).setValue(cell_(n)); }); }
+  if (b.what === 'delete') { gone_(list); locked_(function () { fDrop_(want); }); }
+  else if (b.what === 'rename') { const n = text_(b.name, 200).replace(/[\/\\]/g, '-'); if (!n) fail_('Give the file a name.'); drive_('patch', 'files/' + ids_(list[0]).o, { name: n }); locked_(function () { tab_('Files', FHEAD).getRange(fRows_(o.ID).filter(function (f) { return f.ID === want[0]; })[0].row, 3).setValue(cell_(n)); }); }
   else if (b.what === 'cover') { if (!list[0].Small) fail_('This file has no picture.'); locked_(function () { evSet_(evFind_(b.id).row, { Cover: want[0] }); }); }
   else fail_('Unknown action');
   locked_(function () { count_files_(o.ID); }); return evOpen_(b);
 }
-function dropMany_(list) {
-  const t = {}; list.forEach(function (f) { t[base_(f)] = 1; }); let all = [], k = '', v = '';
-  do {
-    const x = b2_('GET', '', Object.assign({ versions: '', prefix: 'e/' + list[0].Event + '/', 'max-keys': '1000' }, k ? { 'key-marker': k, 'version-id-marker': v } : {})).getContentText();
-    (x.match(/<(Version|DeleteMarker)>[\s\S]*?<\/\1>/g) || []).forEach(function (y) { const key = xml_(y, 'Key'); if (t[key.slice(0, key.lastIndexOf('/') + 1)]) all.push([key, xml_(y, 'VersionId')]); });
-    k = /<IsTruncated>true/.test(x) ? xml_(x, 'NextKeyMarker') : ''; v = xml_(x, 'NextVersionIdMarker');
-  } while (k);
-  drop_(all);
-}
 
-/* ---------- uploads: the browser sends files straight to the storage with links that end after a day ---------- */
-const PART = 32 * 1048576;
+/* ---------- uploads: the browser sends files straight to Drive. If it cannot, the same upload continues in pieces through here. ---------- */
+function where_(event) { if (event !== 'site') return dirs_(evFind_(event)); const s = root_('SITE_FOLDER', 'Greylight website films and photos'); return { full: s, small: s }; }
 function upStart_(b) {  // up to 20 files at once
-  const site = b.id === 'site', list = (Array.isArray(b.files) ? b.files : []).slice(0, 20); if (!site) evFind_(b.id); if (!list.length) fail_('Choose a file.');
-  let left = LIMIT - used_(fRows_());
-  return { ok: true, direct: props_().getProperty('B2_DIRECT') === 'yes', items: list.map(function (x) {
+  const site = b.id === 'site', list = (Array.isArray(b.files) ? b.files : []).slice(0, 20), at = where_(String(b.id)); if (!list.length) fail_('Choose a file.');
+  if (site) open_(at.full, true); const q = room_(); let left = q.limit ? q.limit - q.used : 1e15; const asks = [], items = list.map(function (x) {
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(x.type) ? x.type : 'application/octet-stream', size = Number(x.size), name = text_(x.name, 200).replace(/[\/\\]/g, '-') || 'File'; if (!(size > 0)) return { error: 'This file is empty.' };
     if (site && size > 24e6) return { error: 'Files for the website must be smaller than 24 MB. Make the film shorter or smaller.' };
-    if (size > left) return { error: 'Not enough space. ' + Math.max(0, left / 1e9).toFixed(1) + ' GB is free and this file needs ' + (size / 1e9).toFixed(1) + ' GB. Delete old files in Storage, or add this file as a link.' }; left -= size;
-    const f = { ID: Utilities.getUuid().replace(/-/g, '').slice(0, 16), Event: String(b.id), Name: name, Ext: ((/\.([A-Za-z0-9]{1,8})$/.exec(name) || [])[1] || '').toLowerCase(), Size: String(size), Type: type }, out = { file: f, small: { t: sign_('PUT', base_(f) + 't.jpg'), v: sign_('PUT', base_(f) + 'v.jpg') } };
-    if (size <= PART * 2) out.put = sign_('PUT', full_(f));
-    else {
-      out.up = xml_(b2_('POST', full_(f), { uploads: '' }, { contentType: type }).getContentText(), 'UploadId'); if (!out.up) return { error: 'The upload could not start. Try again.' };
-      out.part = PART; out.parts = []; for (let i = 1; (i - 1) * PART < size; i++) out.parts.push(sign_('PUT', full_(f), { partNumber: String(i), uploadId: out.up }));
-    }
-    return out;
-  }) };
+    if (size > left) return { error: 'Not enough space in your Google Drive. ' + Math.max(0, left / 1073741824).toFixed(1) + ' GB is free and this file needs ' + (size / 1073741824).toFixed(1) + ' GB. Delete old files first, or add this file as a link.' }; left -= size;
+    const f = { ID: Utilities.getUuid().replace(/-/g, '').slice(0, 16), Event: String(b.id), Name: name, Ext: ((/\.([A-Za-z0-9]{1,8})$/.exec(name) || [])[1] || '').toLowerCase(), Size: String(size), Type: type }, out = { file: f, up: {} };
+    [['o', at.full, name, type, size], ['t', at.small, name + ' small.jpg', 'image/jpeg'], ['v', at.small, name + ' big.jpg', 'image/jpeg']].forEach(function (y) {
+      if (y[0] !== 'o' && !(/^image\//.test(type) || (y[0] === 't' && isFilm_(f)))) return; const h = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': y[3], Origin: SITE.replace(/\/$/, '') }; if (y[4]) h['X-Upload-Content-Length'] = String(y[4]);
+      asks.push([out, y[0], { url: UPLOAD + '?uploadType=resumable&fields=id', method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true, headers: h, payload: JSON.stringify({ name: y[2], parents: [y[1]], appProperties: { gl: f.ID, kind: y[0] } }) }]);
+    }); return out;
+  });
+  if (asks.length) UrlFetchApp.fetchAll(asks.map(function (a) { return a[2]; })).forEach(function (r, k) { const h = r.getHeaders(), u = h.Location || h.location; if (r.getResponseCode() < 300 && u) asks[k][0].up[asks[k][1]] = u; else { console.error('Upload', r.getResponseCode(), r.getContentText().slice(0, 300)); if (asks[k][1] === 'o') asks[k][0].error = 'Google Drive did not start this upload. Try again.'; } });
+  return { ok: true, items: items };
 }
-function upCheck_(x) { const f = {}; FHEAD.forEach(function (h) { f[h] = text_((x || {})[h], 220); }); if (!/^[0-9a-f]{16}$/.test(f.ID) || !/^[a-z0-9]{0,8}$/.test(f.Ext) || !/^(site|[0-9a-f]{12})$/.test(f.Event) || !/^[\w.+-]+\/[\w.+-]+$/.test(f.Type)) fail_('Unknown upload'); return f; }
+function put_(url, o) {
+  if (String(url).indexOf(UPLOAD + '?') !== 0) fail_('Unknown upload');
+  const r = UrlFetchApp.fetch(url, Object.assign({ method: 'put', muteHttpExceptions: true, followRedirects: false }, o)), c = r.getResponseCode(), h = r.getHeaders();
+  if (c === 200 || c === 201) return { ok: true, done: true };
+  if (c === 308) { const m = /-(\d+)$/.exec(h.Range || h.range || ''); return { ok: true, done: false, next: m ? Number(m[1]) + 1 : 0 }; }
+  console.error('Upload piece', c, r.getContentText().slice(0, 400)); return fail_('The upload stopped. Start this file again.');
+}
+function upStatus_(b) { return put_(b.url, { headers: { 'Content-Range': 'bytes */' + Number(b.size) } }); }
+function upChunk_(b) { const bytes = Utilities.base64Decode(b.data), from = Number(b.start); return put_(b.url, { contentType: 'application/octet-stream', payload: bytes, headers: { 'Content-Range': 'bytes ' + from + '-' + (from + bytes.length - 1) + '/' + Number(b.size) } }); }
+function upCheck_(x) { const f = {}; FHEAD.forEach(function (h) { f[h] = text_((x || {})[h], 220); }); if (!/^[0-9a-f]{16}$/.test(f.ID) || !/^(site|[0-9a-f]{12})$/.test(f.Event) || !/^[\w.+-]+\/[\w.+-]+$/.test(f.Type)) fail_('Unknown upload'); return f; }
 function upDone_(b) {
-  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map(function (x) { return { f: upCheck_(x.file), up: text_(x.up, 400), tags: x.tags || [] }; }), ev = String(b.id); if (!items.length || items.some(function (x) { return x.f.Event !== ev; })) fail_('Unknown upload'); if (ev !== 'site') evFind_(ev);
-  const failed = [], have = {}; let more = '';
-  items.forEach(function (x) {
-    if (!x.up) return; const tags = x.tags.map(function (t, i) { return '<Part><PartNumber>' + (i + 1) + '</PartNumber><ETag>' + esc_(text_(t, 80)) + '</ETag></Part>'; }).join('');
-    try { b2_('POST', full_(x.f), { uploadId: x.up }, { contentType: 'application/xml', payload: '<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/">' + tags + '</CompleteMultipartUpload>' }); } catch (err) { if (err.code !== 404) console.error(err); }  // 404: it was already finished by an earlier try
+  const list = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map(function (x) { return upCheck_(x.file); }), ev = String(b.id); if (!list.length || list.some(function (f) { return f.Event !== ev; })) fail_('Unknown upload');
+  const at = where_(ev), full = seen_(at.full), small = at.small === at.full ? full : seen_(at.small), failed = [], good = list.filter(function (f) {
+    const o = full[f.ID + 'o'], t = small[f.ID + 't'], v = small[f.ID + 'v']; if (!o) { failed.push(f.ID); return false; } const i = { o: o.id }; if (t) i.t = t.id; if (v) i.v = v.id;
+    f.Size = String(o.size + (t ? t.size : 0) + (v ? v.size : 0)); f.Small = t && (v || isFilm_(f)) ? 'yes' : ''; f.Drive = JSON.stringify(i); f.Created = new Date().toISOString(); f.Name = f.Name.replace(/[\/\\]/g, '-'); return true;
   });
-  const top = items.length === 1 ? base_(items[0].f) : ev === 'site' ? 'site/' : 'e/' + ev + '/';
-  do {
-    const t = b2_('GET', '', Object.assign({ 'list-type': '2', prefix: top, 'max-keys': '1000' }, more ? { 'continuation-token': more } : {})).getContentText();
-    (t.match(/<Contents>[\s\S]*?<\/Contents>/g) || []).forEach(function (x) { have[xml_(x, 'Key')] = Number(xml_(x, 'Size')); }); more = /<IsTruncated>true/.test(t) ? xml_(t, 'NextContinuationToken') : '';
-  } while (more);
-  const good = items.map(function (x) { return x.f; }).filter(function (f) {
-    const k = base_(f), n = have[full_(f)]; if (!n) { failed.push(f.ID); return false; }
-    f.Size = String(n + (have[k + 't.jpg'] || 0) + (have[k + 'v.jpg'] || 0)); f.Small = have[k + 't.jpg'] && (!/^image/.test(f.Type) || have[k + 'v.jpg']) ? 'yes' : ''; f.Created = new Date().toISOString(); f.Name = f.Name.replace(/[\/\\]/g, '-'); return true;
-  });
+  if (ev !== 'site' && evFind_(ev).Shown === 'Work') good.filter(isFilm_).forEach(function (f) { open_(ids_(f).o, true); });
   locked_(function () {
     const old = {}; fRows_(ev).forEach(function (x) { old[x.ID] = 1; }); const add = good.filter(function (f) { return !old[f.ID]; }), sh = tab_('Files', FHEAD);
     if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, FHEAD.length).setValues(add.map(function (f) { return FHEAD.map(function (h) { return cell_(f[h] || ''); }); })); if (ev !== 'site') count_files_(ev);
   });
   return { ok: true, done: good.map(function (f) { return f.ID; }), failed: failed, files: good.length < 4 ? good.map(function (f) { return fOut_(f, 'all'); }) : [] };
 }
-function upStop_(b) { const f = upCheck_(b.file); if (fRows_(f.Event).some(function (x) { return x.ID === f.ID; })) return { ok: true }; if (b.up) try { b2_('DELETE', full_(f), { uploadId: text_(b.up, 400) }); } catch (err) { console.error(err); } wipe_(base_(f)); return { ok: true }; }
+function upStop_(b) { const f = upCheck_(b.file); if (fRows_(f.Event).some(function (x) { return x.ID === f.ID; })) return { ok: true }; every_((drive_('get', 'files?fields=files(id)&q=' + encodeURIComponent("appProperties has { key='gl' and value='" + f.ID + "' }")).files || []).map(function (x) { return req_('delete', 'files/' + x.id); })); return { ok: true }; }
 function store_() {
-  const f = fRows_(), ev = {}; evRows_().forEach(function (e) { ev[e.ID] = e.Title; });
+  const f = fRows_(), ev = {}, q = room_(); evRows_().forEach(function (e) { ev[e.ID] = e.Title; });
   const by = {}; f.forEach(function (x) { by[x.Event] = (by[x.Event] || 0) + Number(x.Size); });
-  return { ok: true, connected: connected_(), used: used_(f), limit: LIMIT, files: f.length, albums: Object.keys(by).map(function (k) { return { id: k, title: k === 'site' ? 'Pictures and films of the website' : ev[k] || 'Deleted album', size: by[k] }; }).sort(function (a, b) { return b.size - a.size; }), big: f.filter(function (x) { return x.Event !== 'site'; }).sort(function (a, b) { return b.Size - a.Size; }).slice(0, 10).map(function (x) { return { id: x.ID, event: x.Event, album: ev[x.Event] || '', name: x.Name, size: Number(x.Size) }; }) };
+  return { ok: true, used: q.used, limit: q.limit, other: Math.max(0, q.used - used_(f)), files: f.length, albums: Object.keys(by).map(function (k) { return { id: k, title: k === 'site' ? 'Pictures and films of the website' : ev[k] || 'Deleted album', size: by[k] }; }).sort(function (a, b) { return b.size - a.size; }), big: f.filter(function (x) { return x.Event !== 'site'; }).sort(function (a, b) { return b.Size - a.Size; }).slice(0, 10).map(function (x) { return { id: x.ID, event: x.Event, album: ev[x.Event] || '', name: x.Name, size: Number(x.Size) }; }) };
 }
-function tidy_() {  // removes what stopped uploads left behind, and website pictures no version uses any more
-  const keep = {}, versions = read_('Website', WHEAD).map(function (r) { return r.Content; }).join(' '), old = fRows_('site').filter(function (f) { return versions.indexOf(f.ID) < 0 && Date.now() - new Date(f.Created) > 864e5; }).map(function (f) { return f.ID; });
-  fRows_().forEach(function (f) { if (old.indexOf(f.ID) < 0) keep[base_(f)] = 1; }); let gone = [], freed = 0, k = '', v = '';
+function tidy_() {  // removes what stopped uploads left behind, and website pictures no version uses any more. Only files this app made and marked.
+  const versions = read_('Website', WHEAD).map(function (r) { return r.Content; }).join(' '), old = fRows_('site').filter(function (f) { return versions.indexOf(f.ID) < 0 && Date.now() - new Date(f.Created) > 864e5; }).map(function (f) { return f.ID; }), keep = {}, kill = []; let freed = 0, page = '';
+  fRows_().forEach(function (f) { if (old.indexOf(f.ID) < 0) keep[f.ID] = 1; });
   do {
-    const x = b2_('GET', '', Object.assign({ versions: '', 'max-keys': '1000' }, k ? { 'key-marker': k, 'version-id-marker': v } : {})).getContentText();
-    (x.match(/<(Version|DeleteMarker)>[\s\S]*?<\/\1>/g) || []).forEach(function (y) { const key = xml_(y, 'Key'); if (!keep[key.slice(0, key.lastIndexOf('/') + 1)] && Date.now() - new Date(xml_(y, 'LastModified')) > 864e5) { gone.push([key, xml_(y, 'VersionId')]); freed += Number(xml_(y, 'Size')) || 0; } });
-    k = /<IsTruncated>true/.test(x) ? xml_(x, 'NextKeyMarker') : ''; v = xml_(x, 'NextVersionIdMarker');
-  } while (k);
-  (b2_('GET', '', { uploads: '' }).getContentText().match(/<Upload>[\s\S]*?<\/Upload>/g) || []).forEach(function (y) { if (Date.now() - new Date(xml_(y, 'Initiated')) > 864e5) b2_('DELETE', xml_(y, 'Key'), { uploadId: xml_(y, 'UploadId') }); });
-  if (gone.length) drop_(gone); if (old.length) locked_(function () { fDrop_(old); }); return Object.assign(store_(), { freed: freed });
+    const r = drive_('get', 'files?pageSize=1000&fields=nextPageToken,files(id,size,createdTime,appProperties)&q=' + encodeURIComponent("mimeType != '" + DIR + "'") + (page ? '&pageToken=' + encodeURIComponent(page) : ''));
+    (r.files || []).forEach(function (f) { const g = (f.appProperties || {}).gl; if (g && !keep[g] && Date.now() - new Date(f.createdTime) > 864e5) { kill.push(req_('delete', 'files/' + f.id)); freed += Number(f.size) || 0; } }); page = r.nextPageToken || '';
+  } while (page);
+  every_(kill); if (old.length) locked_(function () { fDrop_(old); }); return Object.assign(store_(), { freed: freed });
 }
 
-/* ---------- keys: only the owner, tested before they are kept, and never shown again ---------- */
+/* ---------- the WhatsApp key: only the owner, tested before it is kept, and never shown again ---------- */
 function keys_(b, me) {
-  if (!me.owner) fail_('Only ' + owner_() + ' can change this.'); const p = props_();
-  if (b.what === 'storage') {
-    const id = text_(b.id, 60), key = text_(b.key, 80); if (!/^[0-9a-f]{12,32}$/i.test(id) || key.length < 20 || /\s/.test(key)) fail_('Check the two keys. The first is the keyID, the second is the applicationKey.');
-    const r = UrlFetchApp.fetch('https://api.backblazeb2.com/b2api/v3/b2_authorize_account', { headers: { Authorization: 'Basic ' + Utilities.base64Encode(id + ':' + key) }, muteHttpExceptions: true }); if (r.getResponseCode() !== 200) fail_('Backblaze does not accept these keys. Copy them again.');
-    const a = JSON.parse(r.getContentText()), s = a.apiInfo.storageApi, caps = s.capabilities || []; if (['readFiles', 'writeFiles', 'deleteFiles', 'listFiles'].some(function (c) { return caps.indexOf(c) < 0; })) fail_('This key can not read and write files. Make a key with "Read and Write".');
-    let direct = false;
-    if (caps.indexOf('writeBuckets') >= 0) try {
-      const call = function (n, body) { const x = UrlFetchApp.fetch(s.apiUrl + '/b2api/v3/' + n, { method: 'post', contentType: 'application/json', headers: { Authorization: a.authorizationToken }, payload: JSON.stringify(body), muteHttpExceptions: true }); if (x.getResponseCode() !== 200) throw new Error(x.getContentText().slice(0, 300)); return JSON.parse(x.getContentText()); };
-      const k = call('b2_list_buckets', { accountId: a.accountId, bucketName: BUCKET }).buckets[0];
-      call('b2_update_bucket', { accountId: a.accountId, bucketId: k.bucketId, corsRules: [{ corsRuleName: 'greylight-website', allowedOrigins: [SITE.replace(/\/$/, '')], allowedOperations: ['s3_get', 's3_head', 's3_put'], allowedHeaders: ['*'], exposeHeaders: ['ETag', 'Content-Length'], maxAgeSeconds: 3600 }] }); direct = true;
-    } catch (err) { console.error('CORS', err); }
-    p.setProperty('B2_ID', id); p.setProperty('B2_KEY', key); p.setProperty('B2_DIRECT', direct ? 'yes' : ''); day0_ = '';
-    b2_('PUT', 'test/hello.txt', null, { contentType: 'text/plain', payload: 'Greylight' }); wipe_('test/'); return { ok: true, connected: true, direct: direct };
-  }
   if (b.what === 'whatsapp') {
-    const key = text_(b.key, 200); if (key.length < 20 || /\s/.test(key)) fail_('Check the key and paste it again.');
+    if (!me.owner) fail_('Only ' + owner_() + ' can change this.'); const key = text_(b.key, 200); if (key.length < 20 || /\s/.test(key)) fail_('Check the key and paste it again.');
     if (UrlFetchApp.fetch(YCLOUD + 'phoneNumbers?limit=10', { headers: { 'X-API-Key': key }, muteHttpExceptions: true }).getResponseCode() !== 200) fail_('YCloud does not accept this key. Copy it again.');
-    p.setProperty('YCLOUD_KEY', key); return { ok: true, bot: true };
+    props_().setProperty('YCLOUD_KEY', key); return { ok: true, bot: true };
   }
-  return { ok: true, connected: connected_(), direct: p.getProperty('B2_DIRECT') === 'yes', bot: bot_(), owner: me.owner };
+  const q = room_(); return { ok: true, used: q.used, limit: q.limit, account: owner_(), bot: bot_(), owner: me.owner };
 }
 
 /* ---------- the website: words, services, pictures and films ---------- */
@@ -436,8 +391,8 @@ function allServices_() { return content_().services.map(function (s) { return s
 function openServices_() { const c = content_(); if (!c.booking) fail_(c.closedText); return c.services.filter(function (s) { return s.on; }).map(function (s) { return s.name; }); }
 function phone_() { const d = content_().phone.replace(/\D/g, ''); return '+' + (d.length === 12 && d.indexOf('91') === 0 ? '91 ' + d.slice(2, 7) + ' ' + d.slice(7) : d.indexOf('965') === 0 ? '965 ' + d.slice(3) : d); }
 function media_(c) { const want = []; c.services.forEach(function (s) { [s.photo, s.video].forEach(function (x) { if (x) want.push(x); }); }); return fRows_('site').filter(function (f) { return want.indexOf(f.ID) >= 0; }); }
-function site_() { const c = content_(); return { ok: true, content: c, media: connected_() ? media_(c).map(function (f) { return { id: f.ID, type: f.Type, url: sign_('GET', full_(f), null, true), v: f.Small && /^image/.test(f.Type) ? sign_('GET', base_(f) + 'v.jpg', null, true) : '' }; }) : [] }; }
-function web_() { const l = read_('Website', WHEAD), f = connected_() ? fRows_('site') : []; return { ok: true, connected: connected_(), content: content_(), first: default_(), media: f.map(function (x) { return fOut_(x, 'all'); }), versions: l.map(function (r) { return { saved: r.Saved, by: r.By, row: r.row }; }).reverse().slice(0, 20) }; }
+function site_() { const c = content_(); return { ok: true, content: c, media: media_(c).map(function (f) { const i = ids_(f); return { id: f.ID, type: f.Type, url: down_(i.o), v: i.v ? down_(i.v) : '' }; }) }; }
+function web_() { const l = read_('Website', WHEAD), f = fRows_('site'); return { ok: true, content: content_(), first: default_(), media: f.map(function (x) { return fOut_(x, 'all'); }), versions: l.map(function (r) { return { saved: r.Saved, by: r.By, row: r.row }; }).reverse().slice(0, 20) }; }
 function webSave_(b, me) {
   let x = b.content || {}; if (b.restore) { const r = read_('Website', WHEAD).filter(function (y) { return y.row === Number(b.restore) && y.Saved === b.saved; })[0]; if (!r) fail_('This version was not found.'); x = JSON.parse(r.Content); }
   const d = default_(), c = {}; ['endTitle', 'endText', 'bookText', 'worksTitle', 'prevText', 'yourText', 'closedText'].forEach(function (k) { c[k] = text_(x[k], /Text$/.test(k) && k !== 'bookText' ? 300 : 60) || d[k]; });
@@ -450,11 +405,11 @@ function webSave_(b, me) {
   if (!c.services.some(function (s) { return s.on; })) fail_('Show at least one service.');
   locked_(function () { append_('Website', WHEAD, { Saved: new Date().toISOString(), By: me.name, Content: JSON.stringify(c) }); const sh = tab_('Website', WHEAD); while (sh.getLastRow() > 41) sh.deleteRow(2); }); return web_();
 }
-function webFile_(b) { const f = fRows_('site').filter(function (x) { return x.ID === String(b.file); })[0] || fail_('This file was not found.'); if (JSON.stringify(content_()).indexOf(f.ID) >= 0) fail_('The website uses this file now. Choose another one and publish first.'); wipe_(base_(f)); locked_(function () { fDrop_([f.ID]); }); return web_(); }
+function webFile_(b) { const f = fRows_('site').filter(function (x) { return x.ID === String(b.file); })[0] || fail_('This file was not found.'); if (JSON.stringify(content_()).indexOf(f.ID) >= 0) fail_('The website uses this file now. Choose another one and publish first.'); gone_([f]); locked_(function () { fDrop_([f.ID]); }); return web_(); }
 
 /* What clients see. Nothing here can change anything, and hidden albums and codes never leave. */
 function publicEvents_() {
-  const f = fRows_(), on = connected_(); return { ok: true, events: evRows_().filter(function (o) { return o.Shown === 'Website' || o.Shown === 'Work'; }).reverse().map(function (o) { const mine = f.filter(function (x) { return x.Event === o.ID; }), c = on && !o.Code ? cover_(o, mine) : null; return { id: o.ID, work: o.Shown === 'Work', title: o.Title, date: o.Date, locked: !!o.Code, cover: c ? c.v || c.t : '', files: mine.length, links: links_(o).length }; }) };
+  const f = fRows_(); return { ok: true, events: evRows_().filter(function (o) { return o.Shown === 'Website' || o.Shown === 'Work'; }).reverse().map(function (o) { const mine = f.filter(function (x) { return x.Event === o.ID; }), c = !o.Code ? cover_(o, mine) : null; return { id: o.ID, work: o.Shown === 'Work', title: o.Title, date: o.Date, locked: !!o.Code, cover: c ? c.t : '', files: mine.length, links: links_(o).length }; }) };
 }
 function publicEvent_(b) {
   const o = evRows_().filter(function (r) { return r.ID === String(b.id) && r.Shown !== 'Hidden'; })[0]; if (!o) fail_('This work is not available. Ask Greylight for a new link.');
@@ -464,8 +419,8 @@ function publicEvent_(b) {
     if (Number(CacheService.getScriptCache().get('ev-' + o.ID) || 0) >= 200) fail_('Too many wrong codes. Wait an hour, or ask Greylight.');
     if (code.toLowerCase() !== o.Code.toLowerCase()) { count_('ev-' + o.ID, 200, 3600); fail_('That code is not right.'); }
   }
-  const work = o.Shown === 'Work', on = connected_(), l = on ? sort_(fRows_(o.ID)) : [], c = on ? cover_(o, l) : null;
-  return { ok: true, work: work, title: o.Title, date: o.Date, about: o.About, cover: c ? c.v || c.t : '', links: links_(o), files: l.filter(function (f) { return !work || (isPic_(f) && (f.Small || /^video/.test(f.Type))); }).map(function (f) { return fOut_(f, work ? 'work' : 'client'); }) };
+  const work = o.Shown === 'Work', l = sort_(fRows_(o.ID)), c = cover_(o, l);
+  return { ok: true, work: work, title: o.Title, date: o.Date, about: o.About, cover: c ? c.v : '', folder: work ? '' : 'https://drive.google.com/drive/folders/' + encodeURIComponent(dirs_(o).full), links: links_(o), files: l.filter(function (f) { return !work || isFilm_(f) || (/^image/.test(f.Type) && f.Small); }).map(function (f) { return fOut_(f, work ? 'work' : 'client'); }) };
 }
 function findEvent_(b) {  // a client types the code and gets the link of that one album
   if (Number(CacheService.getScriptCache().get('ev-find') || 0) >= 300) fail_('Too many wrong codes. Wait an hour, or ask Greylight.');
